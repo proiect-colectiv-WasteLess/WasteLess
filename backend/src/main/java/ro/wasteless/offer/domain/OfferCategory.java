@@ -29,4 +29,8 @@ public class OfferCategory {
   public static String frontendName(String slug) {
     return "fruit-and-veg".equals(slug) ? "fruitAndVeg" : slug;
   }
+
+  public static String canonicalSlug(String slug) {
+    return "fruitAndVeg".equals(slug) ? "fruit-and-veg" : slug;
+  }
 }

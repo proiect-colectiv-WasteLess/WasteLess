@@ -16,7 +16,12 @@ public class CategoryController {
   @GetMapping
   public List<CategoryResponse> list() {
     return categories.findByIsActiveTrueOrderBySortOrderAscSlugAsc().stream()
-        .map(c -> new CategoryResponse(c.getId(), c.getSlug(), c.getDisplayName()))
+        .map(
+            c ->
+                new CategoryResponse(
+                    c.getId(),
+                    ro.wasteless.offer.domain.OfferCategory.canonicalSlug(c.getSlug()),
+                    c.getDisplayName()))
         .toList();
   }
 

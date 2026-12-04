@@ -21,7 +21,7 @@ public class DiscoveryService {
   private static final String FROM =
       " from offers o join businesses b on b.id=o.business_id join business_locations l on l.id=o.location_id and l.business_id=o.business_id join offer_categories c on c.id=o.category_id ";
   private static final String VISIBLE =
-      "o.status='ACTIVE' and o.deleted_at is null and o.quantity_available>0 and o.pickup_end_at>:now and b.deleted_at is null and b.status='ACTIVE' and c.is_active and c.slug in ('bakery','meals','groceries','desserts','fruit-and-veg','drinks')";
+      "o.status='ACTIVE' and o.deleted_at is null and o.quantity_available>0 and o.pickup_end_at>:now and b.deleted_at is null and b.status='ACTIVE' and c.is_active and c.slug in ('bakery','meals','groceries','desserts','fruit-and-veg','fruitAndVeg','drinks')";
   private static final String POINT = "ST_SetSRID(ST_MakePoint(:lng,:lat),4326)::geography";
   private final NamedParameterJdbcTemplate jdbc;
   private final CurrentUser current;
@@ -56,8 +56,12 @@ public class DiscoveryService {
               + "%");
     }
     if (r.category() != null && !r.category().isBlank()) {
-      where.append(" and c.slug=:category");
-      p.addValue("category", "fruitAndVeg".equals(r.category()) ? "fruit-and-veg" : r.category());
+      where.append(" and c.slug in (:categorySlugs)");
+      p.addValue(
+          "categorySlugs",
+          "fruit-and-veg".equals(OfferCategory.canonicalSlug(r.category()))
+              ? List.of("fruit-and-veg", "fruitAndVeg")
+              : List.of(r.category()));
     }
     if (r.minDiscount() != null) {
       where.append(" and (1-o.price/o.original_price)*100>=:discount");
