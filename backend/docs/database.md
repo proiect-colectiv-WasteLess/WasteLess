@@ -41,3 +41,22 @@ PostGIS location is a generated stored geography point from coordinates; it cann
 A maps users/roles/tokens (V1); B maps catalog (V2/V4); C maps orders/payments (V3/V5). Review this ERD and API contract before mapping repositories. Entities are owned by feature teams; this foundation creates no duplicate entities. No demo seed is included in production migrations. P15/P16 should use a separate dev-only Flyway location, never prod.
 
 Tests: PlatformIT starts an empty PostgreSQL 16/PostGIS database, applies all migrations and validates checksums, case-insensitive uniqueness and HTTP access boundaries. CI runs it with Docker. Entity drift coverage grows as feature teams add entities; no feature entity exists yet.
+
+## ML analytics and account retention
+
+V6 creates the ml analytics schema. The deployment DBA can provision the NOLOGIN
+ml_reader group ahead of migration on managed Postgres where the Flyway user
+cannot create roles. Grant membership to a dedicated login with no inherited
+application-table privileges. Only the three curated views are granted to the
+group. Outcomes include finished, non-deleted offers with EXPIRED or SOLD_OUT
+status. Leftover units come from quantity_available after stock deductions and
+permitted restocks. Velocity counts active and completed orders by creation hour
+UTC. Business sell-through uses a quantity-weighted rolling 90-day window.
+
+V7 anonymizes accounts in the same update that sets DELETED. It retains the UUID
+and financial references. Authentication owns session revocation and immediate
+location removal at consent withdrawal. The backend sweeps locations past 30
+days and locations without consent daily at 03:15 UTC. It also removes expired
+idempotency keys, expired refresh tokens and used or expired one-time tokens.
+Revoked refresh tokens stay available through expiry for replay detection.
+Track job success/failure and deleted row totals via Micrometer.

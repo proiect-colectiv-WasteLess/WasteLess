@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 
 @Configuration
 @EnableJpaAuditing
+@org.springframework.scheduling.annotation.EnableScheduling
 public class PlatformConfiguration {
   @Bean
   public Clock clock() {

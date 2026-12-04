@@ -37,7 +37,8 @@ public class SecurityConfiguration {
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
     http.authorizeHttpRequests(
         a -> {
-          a.requestMatchers("/actuator/health", "/actuator/health/**").permitAll();
+          a.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info")
+              .permitAll();
           a.requestMatchers(
                   HttpMethod.GET,
                   "/api/v1/categories",

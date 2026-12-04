@@ -19,6 +19,7 @@ class MigrationFailureIT extends PostgisIntegrationTest {
             .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
             .schemas(schema)
             .locations("classpath:db/migration")
+            .placeholders(java.util.Map.of("mlSchema", schema + "_ml"))
             .target("2")
             .load();
     try {
@@ -28,6 +29,7 @@ class MigrationFailureIT extends PostgisIntegrationTest {
               .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
               .schemas(schema)
               .locations("classpath:db/migration")
+              .placeholders(java.util.Map.of("mlSchema", schema + "_ml"))
               .load();
       upgrade.migrate();
       assertThat(
@@ -40,19 +42,23 @@ class MigrationFailureIT extends PostgisIntegrationTest {
               "V2__catalog.sql",
               "V3__orders_payments.sql",
               "V4__search_indexes.sql",
-              "V5__order_indexes.sql");
-      Files.writeString(directory.resolve("V6__deliberately_broken.sql"), "THIS IS NOT SQL;");
+              "V5__order_indexes.sql",
+              "V6__ml_analytics.sql",
+              "V7__account_privacy.sql");
+      Files.writeString(directory.resolve("V8__deliberately_broken.sql"), "THIS IS NOT SQL;");
       var broken =
           Flyway.configure()
               .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
               .schemas(schema)
               .locations("classpath:db/migration", "filesystem:" + directory)
+              .placeholders(java.util.Map.of("mlSchema", schema + "_ml"))
               .load();
-      assertThatThrownBy(broken::migrate).hasStackTraceContaining("V6__deliberately_broken.sql");
+      assertThatThrownBy(broken::migrate).hasStackTraceContaining("V8__deliberately_broken.sql");
     } finally {
       Flyway.configure()
           .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
           .schemas(schema)
+          .schemas(schema, schema + "_ml")
           .cleanDisabled(false)
           .load()
           .clean();

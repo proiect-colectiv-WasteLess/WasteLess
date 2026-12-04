@@ -25,10 +25,22 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       STORAGE_PATH: /app/media
       PAYMENT_MODE: ${PAYMENT_MODE:-stub}
+      PREDICTION_SERVICE_URL: http://prediction:8000
+      PREDICTION_TIMEOUT_MS: ${PREDICTION_TIMEOUT_MS:-750}
+      MODEL_VERSION: ${MODEL_VERSION:-}
     ports:
       - "127.0.0.1:8080:8080"
     depends_on:
       db:
         condition: service_healthy
+  prediction:
+    profiles: [prediction]
+    build: ./ai
+    environment:
+      MODEL_VERSION: ${MODEL_VERSION:-}
+    volumes:
+      - ${MODEL_DIR:-./ai/var/registry}:/models:ro
+    cpus: 2
+    mem_limit: 1g
 volumes:
   postgres_data:

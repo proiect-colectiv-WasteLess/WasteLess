@@ -9,6 +9,7 @@ FROM eclipse-temurin:21-jre
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system app && useradd --system --gid app app
 WORKDIR /app
+RUN install -d -o app -g app /app/media
 COPY --from=build --chown=app:app /source/target/backend-0.0.1-SNAPSHOT.jar app.jar
 USER app
 EXPOSE 8080

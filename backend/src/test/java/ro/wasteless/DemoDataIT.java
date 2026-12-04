@@ -29,7 +29,7 @@ class DemoDataIT extends PostgisIntegrationTest {
             .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
             .schemas(schema)
             .locations("classpath:db/migration", "classpath:db/dev")
-            .placeholders(java.util.Map.of("demoSeedEnabled", "true"))
+            .placeholders(java.util.Map.of("demoSeedEnabled", "true", "mlSchema", schema + "_ml"))
             .load();
     try {
       flyway.migrate();
@@ -67,13 +67,53 @@ class DemoDataIT extends PostgisIntegrationTest {
                     "select count(*) from orders o join payments p on p.order_id=o.id where p.amount<>o.total_price",
                     Integer.class))
             .isZero();
+        db.update(
+            """
+            UPDATE offers SET status = 'EXPIRED',
+              pickup_start_at = now() - interval '2 hours',
+              pickup_end_at = now() - interval '1 hour'
+            WHERE title = 'Bakery surprise bag'
+            """);
+        db.execute("SET ROLE ml_reader");
+        try {
+          assertThat(
+                  db.queryForObject(
+                      "SELECT leftover_units FROM " + schema + "_ml.v_offer_outcomes",
+                      Integer.class))
+              .isEqualTo(17);
+          for (String table : java.util.List.of("users", "refresh_tokens", "payments")) {
+            assertThatThrownBy(
+                    () ->
+                        db.queryForObject(
+                            "SELECT count(*) FROM " + schema + "." + table, Integer.class))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+          }
+        } finally {
+          db.execute("RESET ROLE");
+        }
+        var customer =
+            db.queryForObject(
+                "SELECT id FROM users WHERE email = 'noa@wasteless.app'", java.util.UUID.class);
+        db.update("UPDATE users SET status = 'DELETED' WHERE id = ?", customer);
+        assertThat(
+                db.queryForObject(
+                    "SELECT email::text FROM users WHERE id = ?", String.class, customer))
+            .isEqualTo(customer + "@deleted.wasteless.invalid");
+        assertThat(
+                db.queryForObject(
+                    "SELECT count(*) FROM orders WHERE customer_user_id = ?",
+                    Integer.class,
+                    customer))
+            .isEqualTo(7);
       } finally {
+        new JdbcTemplate(data).execute("DROP SCHEMA IF EXISTS " + schema + "_ml CASCADE");
         data.destroy();
       }
     } finally {
       Flyway.configure()
           .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
           .schemas(schema)
+          .schemas(schema, schema + "_ml")
           .cleanDisabled(false)
           .load()
           .clean();

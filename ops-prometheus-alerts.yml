@@ -1,0 +1,23 @@
+groups:
+  - name: prediction
+    rules:
+      - alert: PredictionUnavailable
+        expr: up{job="prediction"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Prediction cannot be scraped
+          runbook_url: https://github.com/proiect-colectiv-WasteLess/WasteLess/blob/rari-platform-foundation/backend/docs/releasing.md
+      - alert: PredictionFallbackRate
+        expr: |
+          (
+            sum(rate(wasteless_prediction_fallback_requests_total[5m]))
+            / sum(rate(wasteless_prediction_requests_total[5m]))
+          ) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Prediction fallback exceeds 10%
+          runbook_url: https://github.com/proiect-colectiv-WasteLess/WasteLess/blob/rari-platform-foundation/backend/docs/releasing.md

@@ -18,7 +18,8 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
     String id = request.getHeader("X-Request-Id");
     if (id == null || !id.matches("[A-Za-z0-9_-]{1,64}")) id = UUID.randomUUID().toString();
     response.setHeader("X-Request-Id", id);
-    try (var ignored = MDC.putCloseable("requestId", id)) {
+    try (var requestId = MDC.putCloseable("requestId", id);
+        var traceId = MDC.putCloseable("traceId", id)) {
       chain.doFilter(request, response);
     }
   }
