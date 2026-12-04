@@ -49,6 +49,8 @@ jobs:
           time "${compose[@]}" exec -T db pg_restore -U wasteless -d wasteless_restore --exit-on-error --single-transaction < scratch.dump
           "${compose[@]}" exec -T db psql -U wasteless -d wasteless_restore -c "SELECT version, success FROM flyway_schema_history ORDER BY installed_rank"
       - name: Scan runtime image for vulnerabilities and secrets
+        env:
+          TRIVY_JAVA_DB_REPOSITORY: ghcr.io/aquasecurity/trivy-java-db:1,mirror.gcr.io/aquasec/trivy-java-db:1
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: wasteless-backend:${{ github.sha }}
