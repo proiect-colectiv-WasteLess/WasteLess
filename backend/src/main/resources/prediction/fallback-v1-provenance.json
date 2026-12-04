@@ -1,0 +1,9 @@
+{
+  "datasetSha256": "57c22446034d338f826ecbefe96681cc33f344948f5872d0315c216eea41b306",
+  "sourceCommit": "d181e6e8e5bd415fb5dec49c0d095ef249623d79",
+  "syntheticOffers": 6000,
+  "syntheticSeed": 42,
+  "tableSha256": "fd590f64dd391ac789062d3256eb1222bb82d091d585a2bc0fd1731696339f5f",
+  "trainingRows": 3588,
+  "usage": "Cold-start synthetic M5 fallback; replace after real-data promotion"
+}
