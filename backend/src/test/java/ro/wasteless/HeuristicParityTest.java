@@ -13,6 +13,26 @@ import tools.jackson.databind.json.JsonMapper;
 
 class HeuristicParityTest {
   @Test
+  void fallbackBytesMatchTheirRecordedProvenance() throws Exception {
+    var loader = new DefaultResourceLoader();
+    var mapper = JsonMapper.builder().build();
+    try (var table = loader.getResource("classpath:prediction/fallback-v1.json").getInputStream();
+        var metadata =
+            loader
+                .getResource("classpath:prediction/fallback-v1-provenance.json")
+                .getInputStream()) {
+      var provenance = mapper.readTree(metadata);
+      var hash =
+          java.util.HexFormat.of()
+              .formatHex(
+                  java.security.MessageDigest.getInstance("SHA-256").digest(table.readAllBytes()));
+      assertThat(hash).isEqualTo(provenance.path("tableSha256").asString());
+      assertThat(provenance.path("sourceCommit").asString())
+          .isEqualTo("d181e6e8e5bd415fb5dec49c0d095ef249623d79");
+    }
+  }
+
+  @Test
   void javaMatchesUnchangedPythonM5ForCategoriesZeroStockAndObservedOutcomes() throws Exception {
     var mapper = JsonMapper.builder().build();
     var loader = new DefaultResourceLoader();
