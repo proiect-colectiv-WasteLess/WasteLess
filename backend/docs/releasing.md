@@ -38,3 +38,6 @@ The fallback metric counts requests rejected by the inference process.
 When the process is unreachable, use the separate scrape health alert.
 Connect Prometheus to the team's approved Alertmanager and on-call route in
 the deployment environment.
+
+Review the [security evidence checklist](security-review.md) before approving
+the release candidate.
