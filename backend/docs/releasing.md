@@ -41,3 +41,16 @@ the deployment environment.
 
 Review the [security evidence checklist](security-review.md) before approving
 the release candidate.
+
+### Backend monitoring
+
+Set METRICS_ENABLED=true, inject METRICS_PASSWORD from the secret store, and
+set METRICS_PASSWORD_FILE to the matching secret file readable by Prometheus.
+Use a random password of at least 24 characters. Start the monitoring profile
+after these settings are in place. Keep the scrape path off the public TLS
+proxy. The application authenticates the scraper separately from API users.
+
+Use HTTP p95, 5xx rate and disk alerts from the provisioned rules. Dashboard
+queries can track hikaricp_connections_active, hikaricp_connections_pending
+and wasteless_retention_runs_total. Authentication, discovery, order and
+refund-specific alerting still needs instrumentation from the feature owners.

@@ -12,6 +12,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 @Order(-200)
 public class RequestCorrelationFilter extends OncePerRequestFilter {
+  private static final org.slf4j.Logger LOG =
+      org.slf4j.LoggerFactory.getLogger(RequestCorrelationFilter.class);
+
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
@@ -20,7 +23,11 @@ public class RequestCorrelationFilter extends OncePerRequestFilter {
     response.setHeader("X-Request-Id", id);
     try (var requestId = MDC.putCloseable("requestId", id);
         var traceId = MDC.putCloseable("traceId", id)) {
-      chain.doFilter(request, response);
+      try {
+        chain.doFilter(request, response);
+      } finally {
+        LOG.atInfo().addKeyValue("httpStatus", response.getStatus()).log("HTTP request completed");
+      }
     }
   }
 }

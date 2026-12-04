@@ -48,6 +48,7 @@ public class SecurityConfiguration {
               .permitAll();
           if (env.acceptsProfiles(Profiles.of("dev")))
             a.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll();
+          a.requestMatchers("/actuator/prometheus").denyAll();
           a.anyRequest().authenticated();
         });
     http.exceptionHandling(

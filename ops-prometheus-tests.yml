@@ -1,0 +1,18 @@
+rule_files:
+  - ops-prometheus-alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{status="500"}'
+        values: '0+10x12'
+      - series: 'http_server_requests_seconds_count{status="200"}'
+        values: '0+90x12'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: BackendHttpErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: Backend HTTP 5xx exceeds 5 percent

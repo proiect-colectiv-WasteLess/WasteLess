@@ -1,10 +1,10 @@
 name: Backend
 on:
   pull_request:
-    paths: ['backend/**', '.github/workflows/backend.yml', 'docker-compose.yml', 'docker-compose.prod.yml']
+    paths: ['backend/**', '.github/workflows/backend.yml', 'docker-compose.yml', 'docker-compose.prod.yml', 'ops-prometheus*.yml']
   push:
     branches: [main, rari-platform-foundation]
-    paths: ['backend/**', '.github/workflows/backend.yml', 'docker-compose.yml', 'docker-compose.prod.yml']
+    paths: ['backend/**', '.github/workflows/backend.yml', 'docker-compose.yml', 'docker-compose.prod.yml', 'ops-prometheus*.yml']
 permissions:
   contents: read
 jobs:
@@ -38,12 +38,18 @@ jobs:
           JWT_SECRET: disposable-ci-only-placeholder-at-least-32
           CORS_ORIGINS: http://localhost:3000
           PAYMENT_MODE: stub
+          METRICS_ENABLED: "true"
+          METRICS_PASSWORD: disposable-ci-scraper-password
         run: |
           compose=(docker compose -f docker-compose.prod.yml)
           trap '"${compose[@]}" down --volumes' EXIT
           "${compose[@]}" up -d --wait --wait-timeout 150 db backend
           curl --fail --silent http://127.0.0.1:8080/actuator/health/liveness
           curl --fail --silent http://127.0.0.1:8080/actuator/health/readiness
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/actuator/prometheus)" = 401
+          curl --fail --silent --user "prometheus:$METRICS_PASSWORD" http://127.0.0.1:8080/actuator/prometheus > metrics.txt
+          grep -q '^jvm_memory_used_bytes' metrics.txt
+          docker run --rm --entrypoint promtool -v "$PWD:/work:ro" -w /work prom/prometheus:v3.5.0 test rules ops-prometheus-tests.yml
           "${compose[@]}" exec -T db pg_dump -U wasteless -Fc wasteless > scratch.dump
           "${compose[@]}" exec -T db createdb -U wasteless wasteless_restore
           time "${compose[@]}" exec -T db pg_restore -U wasteless -d wasteless_restore --exit-on-error --single-transaction < scratch.dump
