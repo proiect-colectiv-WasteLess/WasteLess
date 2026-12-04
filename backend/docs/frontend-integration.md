@@ -56,3 +56,30 @@ are on separate branches. The contract still needs owner sign-off. The
 catalog branch currently uses latitude/longitude while the proposal lists
 lat/lng. The order branch requires an Idempotency-Key for cancel as well as
 placement. Confirm both points with the owners before freezing the contract.
+
+## Temporary integration verification
+
+A local checkout combined the platform branch with auth 160a747, catalog and
+prediction consumer daa37c6, and the order changes through 2ba1b4d. The
+four-digit order pickup migration and the ML migration both had version V6.
+The local checkout adapted the order migration to V9 and updated the test
+fixtures for the four-digit constraint.
+
+The API smoke ran through two seeded accounts: order, cancel, successful
+refund and restock; create offer, pause, resume, order, validate pickup and
+complete. Run scripts/integration_smoke.py against the integrated dev API to
+repeat these checks. This covers the HTTP flows. The Flutter screens still
+use AppStore data and need a separate device walkthrough after HTTP wiring.
+
+The first integrated suite also found differences in the expiry timestamp
+used by the catalog and order code, and in the expected behavior at repeated
+account deletion and reuse of the anonymized email. These belong in the
+integration review before merging the feature branches.
+
+In a targeted rerun, applying expires_at consistently made the order contract
+tests pass. Returning the already-deleted result before checking the erased
+password also made repeated deletion return 202 again. The remaining account
+test expects the old email to be rejected on new registration. The anonymized
+record no longer reserves it and registration returned 201. Align this policy
+with the auth owner before carrying the local fixes into the integration
+branch.
