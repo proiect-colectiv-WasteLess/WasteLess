@@ -27,6 +27,8 @@ Existing Flutter display fields are preserved: Deal.pickupStart/pickupEnd are HH
 | GET/POST | /businesses/me/offers | B; PageResponse/create |
 | GET/PATCH/DELETE | /businesses/me/offers/{id} | B; owned offer/detail/soft deletion |
 | POST | /businesses/me/offers/{id}/pause, /businesses/me/offers/{id}/resume | B; updated Offer |
+| GET | /businesses/me/offers/predictions | B; owned PageResponse of forecasts, status/category/page/size |
+| GET | /businesses/me/offers/{id}/prediction | B; owned forecast, other businesses return 404 |
 | GET/POST | /orders | C; own PageResponse/create order |
 | GET | /orders/{id} | C; own Order |
 | POST | /orders/{id}/cancel | C; own Order, refund/restock |
@@ -38,6 +40,8 @@ Existing Flutter display fields are preserved: Deal.pickupStart/pickupEnd are HH
 Login/register/refresh will be explicitly permitted by A when handlers and rate limiting are delivered. Foundation denies all unspecified routes by default; no placeholder login bypass is enabled. JWT validation/filter implementation belongs to A. The principal name must be the user UUID, used by CurrentUser. B implements OfferStockPort/StoragePort, C implements PaymentGateway/IdempotencyStore. Shared interfaces contain no feature dependencies. reserve must atomically fail on insufficient stock; claim is an atomic unique-key insert, never a check-then-insert. Payment providers must honor passed idempotency keys.
 
 ## DTO examples
+
+Prediction endpoints are additive resources; BusinessOffer and Deal stay unchanged. Forecast fields are `offerId,title,available,expectedLeftoverUnits,unsoldProbability,riskLevel,modelVersion,degraded,generatedAt`. Risk is LOW/MEDIUM/HIGH, numbers are JSON numbers, generatedAt is ISO UTC. Model failures return a valid 200 with the versioned M5 fallback and degraded=true. See [prediction configuration and M1 contract](predictions.md).
 
 Deal:
 ```json
