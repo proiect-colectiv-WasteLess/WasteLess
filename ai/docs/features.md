@@ -6,4 +6,4 @@ The transform selects an explicit allowlist and checks that the label columns do
 
 The per-version experiment.json contains split-count importances for both models using the encoded feature names. Importances describe how the fitted trees split and do not measure causality.
 
-The P26 view must expose immutable publication-time price, category, initial stock and pickup schedule. Validate those semantics when the migration is available. Outcomes reconstructed from mutable current fields would violate this audit.
+Real training reads ml.v_training_outcomes. It joins observed leftovers to immutable first-publication data and excludes offers without a captured publication and offers whose initial stock total or pickup schedule subsequently changed.

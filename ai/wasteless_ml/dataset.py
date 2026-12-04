@@ -76,10 +76,10 @@ def from_database(url):
                 SELECT offer_id::text AS "offerId", business_id::text AS "businessKey",
                        category, price, original_price AS "originalPrice",
                        quantity_total AS "quantityTotal", quantity_total AS "quantityAvailable",
-                       created_at AS "createdAt", created_at AS "scoredAt",
+                       published_at AS "createdAt", published_at AS "scoredAt",
                        pickup_start AS "pickupStart", pickup_end AS "pickupEnd",
                        leftover_units
-                FROM ml.v_offer_outcomes
+                FROM ml.v_training_outcomes
                 WHERE pickup_end < CURRENT_TIMESTAMP AND leftover_units IS NOT NULL
             """)
             return [dict(row, source="real") for row in cursor]

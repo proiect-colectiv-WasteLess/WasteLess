@@ -60,3 +60,8 @@ days and locations without consent daily at 03:15 UTC. It also removes expired
 idempotency keys, expired refresh tokens and used or expired one-time tokens.
 Revoked refresh tokens stay available through expiry for replay detection.
 Track job success/failure and deleted row totals via Micrometer.
+
+V8 adds a fourth view, ml.v_training_outcomes, to supply publication-time
+features alongside the observed outcome. Existing offers with no publication
+snapshot are excluded from training. Offers whose pickup schedule or stock
+total changed after publication are also excluded to preserve cutoff semantics.

@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'ai/**'
+      - 'docker-compose.yml'
       - '.github/workflows/ai.yml'
   pull_request:
     paths:
       - 'ai/**'
+      - 'docker-compose.yml'
       - '.github/workflows/ai.yml'
   workflow_dispatch:
 
@@ -58,6 +60,27 @@ jobs:
         run: |
           chmod a+w docs
           docker run --rm --network host -v "$PWD:/work" -w /work grafana/k6:1.7.0 run tests/load.js
+      - name: Verify the local Compose stack
+        working-directory: .
+        env:
+          DB_PASSWORD: compose-ci-only
+          JWT_SECRET: compose-ci-only-placeholder-at-least-32
+        run: |
+          docker compose --profile prediction up -d --wait --wait-timeout 180
+          curl --fail --silent http://127.0.0.1:8080/actuator/health/readiness
+          docker compose stop prediction
+          docker compose restart backend
+          docker compose up -d --wait --wait-timeout 120 db backend
+          curl --fail --silent http://127.0.0.1:8080/actuator/health/readiness
+      - name: Show Compose logs and clean up
+        if: always()
+        working-directory: .
+        env:
+          DB_PASSWORD: compose-ci-only
+          JWT_SECRET: compose-ci-only-placeholder-at-least-32
+        run: |
+          docker compose --profile prediction logs --no-color
+          docker compose --profile prediction down --volumes
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -65,3 +88,23 @@ jobs:
           path: |
             ai/docs/load-report.md
             ai/var/candidates/0.1.0/evaluation.md
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish commit-tagged inference image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/prediction:${GITHUB_SHA}"
+          docker build -t "$image" ai
+          docker push "$image"

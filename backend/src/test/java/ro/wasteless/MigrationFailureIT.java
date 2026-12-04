@@ -44,8 +44,9 @@ class MigrationFailureIT extends PostgisIntegrationTest {
               "V4__search_indexes.sql",
               "V5__order_indexes.sql",
               "V6__ml_analytics.sql",
-              "V7__account_privacy.sql");
-      Files.writeString(directory.resolve("V8__deliberately_broken.sql"), "THIS IS NOT SQL;");
+              "V7__account_privacy.sql",
+              "V8__ml_offer_publication.sql");
+      Files.writeString(directory.resolve("V9__deliberately_broken.sql"), "THIS IS NOT SQL;");
       var broken =
           Flyway.configure()
               .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
@@ -53,11 +54,10 @@ class MigrationFailureIT extends PostgisIntegrationTest {
               .locations("classpath:db/migration", "filesystem:" + directory)
               .placeholders(java.util.Map.of("mlSchema", schema + "_ml"))
               .load();
-      assertThatThrownBy(broken::migrate).hasStackTraceContaining("V8__deliberately_broken.sql");
+      assertThatThrownBy(broken::migrate).hasStackTraceContaining("V9__deliberately_broken.sql");
     } finally {
       Flyway.configure()
           .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
-          .schemas(schema)
           .schemas(schema, schema + "_ml")
           .cleanDisabled(false)
           .load()

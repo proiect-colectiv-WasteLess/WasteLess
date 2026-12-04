@@ -106,13 +106,11 @@ class DemoDataIT extends PostgisIntegrationTest {
                     customer))
             .isEqualTo(7);
       } finally {
-        new JdbcTemplate(data).execute("DROP SCHEMA IF EXISTS " + schema + "_ml CASCADE");
         data.destroy();
       }
     } finally {
       Flyway.configure()
           .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
-          .schemas(schema)
           .schemas(schema, schema + "_ml")
           .cleanDisabled(false)
           .load()
