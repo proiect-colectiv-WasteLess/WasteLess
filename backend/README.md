@@ -14,9 +14,17 @@ Profiles dev/test/prod: dev enables Swagger at /swagger-ui.html and /v3/api-docs
 
 ## Verification
 
-`./mvnw verify` runs formatting, unit/architecture tests and real PostGIS integration tests. Docker is required; failures are not silently skipped. `./mvnw verify -DskipITs` runs the subset without Docker. `./mvnw spotless:apply` formats Java. CI runs full verification and builds an image on PRs; pushes a SHA-tagged GHCR image on main using GITHUB_TOKEN. Configure repository required check `Backend / verify` and package write access before first publish. No production deployment is performed by this workflow.
+`./mvnw verify` runs formatting, unit/architecture tests and real PostGIS integration tests. By default tests start PostGIS with Testcontainers/Docker; alternatively set TEST_DB_URL, TEST_DB_USERNAME and TEST_DB_PASSWORD to an isolated real PostgreSQL database with PostGIS installed. Tests write fixtures and create/drop temporary migration schemas; never point them at production data. Failures are not silently skipped. `./mvnw verify -DskipITs` runs the reduced subset. `./mvnw spotless:apply` formats Java. CI runs full verification and builds an image on PRs; pushes a SHA-tagged GHCR image on main using GITHUB_TOKEN. Configure repository required check `Backend / verify` and package write access before first publish. No production deployment is performed by this workflow.
 
-See [database contract](docs/database.md), [API contract](docs/api-contract.md) and [catalog integration](docs/catalog.md). This branch combines the platform, main's account/security implementation, B1–B17 catalog/media/predictions, and real JWT integration tests. Order/payment feature branches remain with C. Deployment, model promotion, production credentials and team signoffs remain external handoffs. See [test support](docs/testing.md) and [development demo data](docs/demo-data.md). No Jira status is changed by these commits.
+See [database contract](docs/database.md), [API contract](docs/api-contract.md), [catalog integration](docs/catalog.md) and [orders/payment integration](docs/orders.md). This branch combines the existing platform, account/security and catalog/media/predictions with WAS-42–WAS-55 orders and their real JWT integration tests. Deployment, model promotion, production credentials and team signoffs remain external handoffs. See [test support](docs/testing.md) and [development demo data](docs/demo-data.md). No Jira status is changed by these commits.
 ## Accounts and authentication
 
 See [the account API and integration handoff](docs/auth-accounts.md) for WAS-15 through WAS-27, request examples, security behavior, SMTP configuration and teammate integration points.
+
+## Orders integration
+
+Existing local Compose settings continue to work: PAYMENT_MODE=stub selects the deterministic mock outside prod; PAYMENT_MODE=mock selects it explicitly. No real payment provider or bank connection is included. The order service uses the actual catalog OfferReservationPort in the same PostgreSQL transaction, with JWT identity from the existing security module. No frontend or root Compose change is required.
+
+Flyway V6 changes pickup codes to four digits, including leading zeroes, and ensures active codes are unique within each business. Existing six-digit codes become their last four digits; consumers must refresh order details. Active suffix collisions abort migration and need resolution before rollout. V1–V5 remain unchanged.
+
+CLIENT: POST/GET `/api/v1/orders`, GET `/api/v1/orders/{reference}`, POST `/api/v1/orders/{reference}/cancel`, GET `/api/v1/users/me/impact`. BUSINESS: GET `/api/v1/businesses/me/orders`, POST `/api/v1/businesses/me/orders/{reference}/validate`, GET `/api/v1/businesses/me/dashboard`. Create/cancel require an `Idempotency-Key`. Order JSON `id` is the WL reference; offer IDs remain UUIDs. Full examples and behavior are in [orders](docs/orders.md).

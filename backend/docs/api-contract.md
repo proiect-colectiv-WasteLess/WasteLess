@@ -1,10 +1,10 @@
 # API contract proposal (WAS-68)
 
-Review required from A/B/C and the frontend owner. The platform foundation and B's catalog/media endpoints are implemented; other ownership rows remain proposals until their feature branches are merged. See [catalog delivery and remaining dependencies](catalog.md) and [image storage](media.md). Generated /v3/api-docs describes implemented endpoints only.
+The platform, accounts, catalog/media and WAS-42–WAS-55 orders are integrated on this branch. Frontend HTTP wiring remains a separate handoff. See [catalog delivery](catalog.md), [image storage](media.md), [accounts](auth-accounts.md) and [orders](orders.md). Generated /v3/api-docs describes implemented endpoints.
 
 ## Wire rules
 
-Base /api/v1; Authorization: Bearer <access token>; JSON camelCase; UUID identifiers as strings. Persisted timestamps and timestamp API fields use ISO-8601 UTC. Money is a JSON number in EUR with at most two decimals; backend calculations use BigDecimal without silent rounding. Single objects and arrays have no wrapper. Paginated lists alone return {content,page,size,totalElements,totalPages}; zero-based page, default size 20, maximum 100.
+Base /api/v1; Authorization: Bearer <access token>; JSON camelCase; UUID identifiers as strings, except Order.id is the WL reference. Persisted timestamps and timestamp API fields use ISO-8601 UTC. Money is a JSON number in EUR with at most two decimals; backend calculations use BigDecimal without silent rounding. Single objects and arrays have no wrapper. Paginated lists alone return {content,page,size,totalElements,totalPages}; zero-based page, default size 20, maximum 100.
 
 Existing Flutter display fields are preserved: Deal.pickupStart/pickupEnd are HH:mm strings, pickupWindow is HH:mm–HH:mm, and Order.timeAgo is a display string. These are NOT ISO timestamps. Derive display times using the business timezone at the API mapping boundary (Bucharest demo: Europe/Bucharest); expose additive pickupStartAt/pickupEndAt for absolute times. Existing category labels on BusinessOffer are display strings (e.g. Bakery); Deal.category is a lowercase enum. The proposed `other` category needs an additive frontend enum value before it is returned to Deal consumers.
 
@@ -38,7 +38,7 @@ Existing Flutter display fields are preserved: Deal.pickupStart/pickupEnd are HH
 | GET | /businesses/me/dashboard | C; aggregates |
 | POST | /media/images | B; BUSINESS multipart file, {url} |
 
-Login/register/refresh will be explicitly permitted by A when handlers and rate limiting are delivered. Foundation denies all unspecified routes by default; no placeholder login bypass is enabled. JWT validation/filter implementation belongs to A. The principal name must be the user UUID, used by CurrentUser. B implements OfferStockPort/StoragePort, C implements PaymentGateway/IdempotencyStore. Shared interfaces contain no feature dependencies. reserve must atomically fail on insufficient stock; claim is an atomic unique-key insert, never a check-then-insert. Payment providers must honor passed idempotency keys.
+The existing account security configuration permits auth endpoints, validates JWTs and checks account status; unspecified routes remain denied. The principal name is the user UUID, used by CurrentUser. B implements OfferReservationPort (including OfferStockPort)/StoragePort, C implements PaymentGateway/IdempotencyStore. Shared interfaces contain no feature dependencies. Reservation fails atomically on insufficient stock; claim is an atomic unique-key insert. Payment providers must honor passed idempotency keys and implement authorize/capture for order placement. The local adapter is a deterministic mock, not a live payment service.
 
 ## DTO examples
 
@@ -54,11 +54,11 @@ Offer:
 ```
 Order:
 ```json
-{"id":"00000000-0000-0000-0000-000000000002","quantity":1,"itemName":"Bakery bag","shop":"Fresh Bakery","imageAsset":"https://example.test/bag.jpg","pickupWindow":"17:30–19:00","code":"123456","price":4.00,"timeAgo":"Just now","isCompleted":false,"status":"ACTIVE","createdAt":"2026-11-16T15:00:00Z","canceledAt":null}
+{"id":"WL-000001","quantity":1,"itemName":"Bakery bag","shop":"Fresh Bakery","imageAsset":"https://example.test/bag.jpg","pickupWindow":"Today, 17:30-19:00","code":"1234","price":4.00,"timeAgo":"Just now","isCompleted":false,"status":"ACTIVE","createdAt":"2026-11-16T15:00:00Z","canceledAt":null,"refund":null}
 ```
 Order.price is total paid (quantity × unit price), not unit price. status ACTIVE|COMPLETED|CANCELED; isCompleted is true only for COMPLETED. stockLevel low|medium|high. Deal categories bakery|meals|groceries|desserts|fruitAndVeg|drinks; `other` is pending frontend compatibility review. Remote imageAsset rendering must be agreed with frontend before HTTP wiring (existing assets are local paths).
 
-POST /orders body: {offerId,quantity,paymentMethod}; require Idempotency-Key. Same user/scope/key and request hash replay saved status/body; different payload returns 409 IDEMPOTENCY_MISMATCH; incomplete claims return 409 CONFLICT for retry. Never persist card data. Cancel body {reason}; pickup validation body {code}. DTO implementation and endpoint-specific schemas must be added by owners and tested against these examples.
+POST /orders body: {offerId,quantity,paymentMethod}; require Idempotency-Key. Same user/scope/key and request hash replay saved status/body; different payload returns 409 IDEMPOTENCY_MISMATCH. Concurrent matching claims serialize in PostgreSQL and replay after commit. Never persist card data. Cancel body {reason}, also requiring Idempotency-Key; pickup validation body {code}, exactly four digits. CLIENT sees only own orders; BUSINESS sees/validates only orders for its own business. The /validate alias is also available. See [order contracts and verification](orders.md).
 
 ## Errors
 
