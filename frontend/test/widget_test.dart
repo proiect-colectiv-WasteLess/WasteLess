@@ -518,4 +518,38 @@ void main() {
     expect(find.text('1 × Croissant rescue bag'), findsOneWidget);
     expect(find.text('COLLECTED'), findsWidgets);
   });
+
+  testWidgets('welcome log in opens the sign-in screen', (
+    WidgetTester tester,
+  ) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Log In'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Good to see\nyou again.'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
+    expect(find.text('Log in'), findsOneWidget);
+  });
+
+  testWidgets('sign-up reveals the backend business fields', (
+    WidgetTester tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Log In'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Create an account'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create your\nWasteLess account.'), findsOneWidget);
+    expect(find.text('Business name'), findsNothing);
+
+    await tester.tap(find.text("I'm a business"));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Business name'), findsOneWidget);
+    expect(find.text('First name'), findsOneWidget);
+    expect(find.text('Confirm password'), findsOneWidget);
+  });
 }

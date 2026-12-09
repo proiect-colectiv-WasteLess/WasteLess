@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../features/business/domain/models/business_offer.dart';
 import '../../features/business/domain/models/business_order.dart';
 import '../../features/customer/domain/models/deal.dart';
+import '../auth/auth_session.dart';
 import '../constants/app_assets.dart';
 
 /// Single in-memory source of truth shared by the customer and business
@@ -29,6 +30,25 @@ class AppStore extends ChangeNotifier {
 
   final List<BusinessOffer> _offers;
   final List<BusinessOrder> _orders;
+
+  AuthSession? _session;
+
+  /// The backend session created by the sign-in screen, or null in the demo.
+  AuthSession? get session => _session;
+
+  AuthUser? get currentUser => _session?.user;
+
+  bool get isSignedIn => _session != null;
+
+  void signIn(AuthSession session) {
+    _session = session;
+    notifyListeners();
+  }
+
+  void signOut() {
+    _session = null;
+    notifyListeners();
+  }
 
   int _nextOfferNumber = 1;
   int _nextOrderNumber = 8043;
