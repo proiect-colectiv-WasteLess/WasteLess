@@ -1,5 +1,7 @@
 # WasteLess backend foundation
 
+Catalog/business/media implementation and remaining teammate dependencies: [catalog delivery](docs/catalog.md). Image storage and S3 configuration: [media](docs/media.md).
+
 Java 21 LTS, Spring Boot 4.1.2, PostgreSQL 16 + PostGIS 3.4. Maven Wrapper is retained. Feature packages: auth, user, business, offer, order, payment, media; expose feature contracts through api and keep domain/infrastructure internal. common never depends on features (ArchUnit).
 
 ## Local start
@@ -14,7 +16,7 @@ Profiles dev/test/prod: dev enables Swagger at /swagger-ui.html and /v3/api-docs
 
 `./mvnw verify` runs formatting, unit/architecture tests and real PostGIS integration tests. Docker is required; failures are not silently skipped. `./mvnw verify -DskipITs` runs the subset without Docker. `./mvnw spotless:apply` formats Java. CI runs full verification and builds an image on PRs; pushes a SHA-tagged GHCR image on main using GITHUB_TOKEN. Configure repository required check `Backend / verify` and package write access before first publish. No production deployment is performed by this workflow.
 
-See [database contract](docs/database.md) and [API proposal](docs/api-contract.md). Authentication/features remain assigned to A/B/C; this branch provides infrastructure and schema, not completed business endpoints. Contract review/signoff, feature adapter tests, coverage thresholds and load benchmarks remain follow-ups. See [test support](docs/testing.md) and [development demo data](docs/demo-data.md). No task should be marked Done solely because this branch exists.
+See [database contract](docs/database.md), [API contract](docs/api-contract.md) and [catalog integration](docs/catalog.md). This branch combines the platform, main's account/security implementation, B1–B17 catalog/media/predictions, and real JWT integration tests. Order/payment feature branches remain with C. Deployment, model promotion, production credentials and team signoffs remain external handoffs. See [test support](docs/testing.md) and [development demo data](docs/demo-data.md). No Jira status is changed by these commits.
 ## Accounts and authentication
 
 See [the account API and integration handoff](docs/auth-accounts.md) for WAS-15 through WAS-27, request examples, security behavior, SMTP configuration and teammate integration points.
