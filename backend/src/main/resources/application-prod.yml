@@ -23,4 +23,5 @@ server:
     include-message: never
     include-stacktrace: never
 app:
+  storage-mode: ${STORAGE_MODE:s3}
   mail-from: ${MAIL_FROM}
