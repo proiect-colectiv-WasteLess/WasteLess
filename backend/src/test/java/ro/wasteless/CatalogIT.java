@@ -313,7 +313,7 @@ class CatalogIT extends PostgisIntegrationTest {
                 .with(user(owner.toString()).roles("BUSINESS"))
                 .contentType("application/json")
                 .content(mapper.writeValueAsString(bad)))
-        .andExpect(status().isUnprocessableContent());
+        .andExpect(status().isNotFound());
     jdbc.update(
         "update offers set pickup_start_at=?,pickup_end_at=? where business_id=?",
         Timestamp.from(TestFoundation.NOW.minusSeconds(7200)),

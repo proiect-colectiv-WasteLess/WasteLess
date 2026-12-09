@@ -6,6 +6,7 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ro.wasteless.business.api.*;
@@ -15,6 +16,7 @@ import ro.wasteless.offer.infrastructure.*;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
+@PreAuthorize("hasRole('BUSINESS')")
 @Transactional
 public class BusinessOfferService {
   private final BusinessAccess access;

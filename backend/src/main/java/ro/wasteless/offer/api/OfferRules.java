@@ -67,8 +67,10 @@ public class OfferRules {
     var l =
         location.orElseThrow(
             () ->
-                new CatalogValidationException(
-                    "locationId", "A pickup location owned by this business is required"));
+                r.locationId() != null
+                    ? ro.wasteless.business.api.BusinessAccess.notFound()
+                    : new CatalogValidationException(
+                        "locationId", "A pickup location owned by this business is required"));
     if (l.addressLine1.isBlank() || l.city.isBlank() || "ZZ".equals(l.countryCode))
       fail("locationId", "Complete the pickup address before publishing");
     o.businessId = businessId;
