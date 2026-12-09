@@ -341,7 +341,7 @@ public class AccountService implements UserAccountOperations {
     return view(u);
   }
 
-  @PreAuthorize("isAuthenticated()")
+  @PreAuthorize("hasRole('CLIENT')")
   public void putLocation(Location request) {
     var u = locked(current.id());
     if (!u.locationSharingEnabled) throw conflict("Location sharing consent required");
@@ -355,7 +355,7 @@ public class AccountService implements UserAccountOperations {
     locations.save(l);
   }
 
-  @PreAuthorize("isAuthenticated()")
+  @PreAuthorize("hasRole('CLIENT')")
   public void deleteLocation() {
     var u = locked(current.id());
     locations.deleteById(u.getId());

@@ -665,6 +665,10 @@ class AccountIT extends PostgisIntegrationTest {
     rotate(refresh(session)).andExpect(status().isUnauthorized());
     call(get("/api/v1/users/me").header("Authorization", auth))
         .andExpect(status().isUnauthorized());
+    call(body(
+            post("/api/v1/orders").header("Authorization", auth),
+            Map.of("offerId", catalog.offer(), "quantity", 1)))
+        .andExpect(status().isUnauthorized());
     call(body(post("/api/v1/auth/login"), Map.of("email", email, "password", PASSWORD)))
         .andExpect(status().isUnauthorized());
     call(body(

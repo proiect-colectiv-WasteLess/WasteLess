@@ -5,6 +5,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.*;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ro.wasteless.business.api.*;
@@ -15,6 +16,7 @@ import ro.wasteless.offer.domain.*;
 import ro.wasteless.offer.infrastructure.*;
 
 @Service
+@PreAuthorize("hasRole('BUSINESS')")
 @Transactional(readOnly = true)
 public class OfferPredictionService {
   private final BusinessAccess access;

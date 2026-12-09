@@ -3,6 +3,7 @@ package ro.wasteless.business.api;
 import java.util.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ro.wasteless.business.domain.BusinessLocation;
@@ -10,6 +11,7 @@ import ro.wasteless.business.infrastructure.BusinessLocationRepository;
 import ro.wasteless.common.api.*;
 
 @Service
+@PreAuthorize("hasRole('BUSINESS')")
 @Transactional
 public class LocationService {
   public void lockCurrent() {

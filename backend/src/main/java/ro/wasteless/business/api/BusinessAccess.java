@@ -1,6 +1,7 @@
 package ro.wasteless.business.api;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ro.wasteless.business.domain.Business;
@@ -10,6 +11,7 @@ import ro.wasteless.common.security.CurrentUser;
 
 /** Public business boundary used by catalog and media features. */
 @Service
+@PreAuthorize("hasRole('BUSINESS')")
 public class BusinessAccess {
   private final BusinessRepository businesses;
   private final CurrentUser user;
