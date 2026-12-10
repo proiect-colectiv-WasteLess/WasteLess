@@ -1,23 +1,29 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
+import '../../features/business/data/business_api.dart';
+import '../../features/business/domain/models/business_dashboard_summary.dart';
 import '../../features/business/domain/models/business_offer.dart';
 import '../../features/business/domain/models/business_order.dart';
+import '../../features/business/domain/models/business_profile.dart';
 import '../../features/customer/domain/models/deal.dart';
 import '../auth/auth_session.dart';
 import '../constants/app_assets.dart';
 
-/// Single in-memory source of truth shared by the customer and business
-/// experiences.
+/// Single source of truth shared by the customer and business experiences.
 ///
-/// The store is created once above [MaterialApp] and survives navigation
-/// between roles, so offers, orders and the basket keep their state when a
-/// user logs out and back in. Everything resets when the app process stops.
+/// In the demo flow (no backend session) the store keeps the bundled seed
+/// offers and orders so the customer experience stays fully offline. When a
+/// business account signs in, the store loads its real data from the API and
+/// the business pages read that instead. Customer pages keep using the demo
+/// data so they never depend on the backend.
 class AppStore extends ChangeNotifier {
   AppStore({List<BusinessOffer>? offers, List<BusinessOrder>? orders})
     : _offers = List<BusinessOffer>.of(offers ?? _seedOffers),
       _orders = List<BusinessOrder>.of(orders ?? _seedOrders);
 
-  /// The single hardcoded business account.
+  /// The single hardcoded business account used by the demo flow.
   static const String businessName = 'Fresh Bakery';
   static const String businessEmail = 'freshbakery@wasteless.app';
 
@@ -32,23 +38,24 @@ class AppStore extends ChangeNotifier {
   final List<BusinessOrder> _orders;
 
   AuthSession? _session;
+  BusinessApi? _businessApi;
 
-  /// The backend session created by the sign-in screen, or null in the demo.
-  AuthSession? get session => _session;
+  final List<BusinessOffer> _apiOffers = <BusinessOffer>[];
+  final List<BusinessOrder> _apiOrders = <BusinessOrder>[];
+  List<BusinessLocation> _locations = <BusinessLocation>[];
+  BusinessProfile? _businessProfile;
+  BusinessDashboardSummary? _businessDashboard;
 
-  AuthUser? get currentUser => _session?.user;
+  int _sessionGeneration = 0;
+  bool _businessLoading = false;
+  bool _businessLoaded = false;
 
-  bool get isSignedIn => _session != null;
-
-  void signIn(AuthSession session) {
-    _session = session;
-    notifyListeners();
-  }
-
-  void signOut() {
-    _session = null;
-    notifyListeners();
-  }
+  String? _businessError;
+  String? _profileError;
+  String? _dashboardError;
+  String? _offersError;
+  String? _ordersError;
+  String? _locationsError;
 
   int _nextOfferNumber = 1;
   int _nextOrderNumber = 8043;
@@ -58,35 +65,346 @@ class AppStore extends ChangeNotifier {
   int _basketQuantity = 0;
 
   // ---------------------------------------------------------------------------
+  // Session and backend state
+  // ---------------------------------------------------------------------------
+
+  AuthSession? get session => _session;
+
+  AuthUser? get currentUser => _session?.user;
+
+  bool get isSignedIn => _session != null;
+
+  /// True when the signed-in account owns a business and can use the API.
+  bool get isApiBusiness => _session?.user.isBusiness ?? false;
+
+  BusinessProfile? get businessProfile => _businessProfile;
+
+  BusinessDashboardSummary? get businessDashboard => _businessDashboard;
+
+  List<BusinessLocation> get locations =>
+      List<BusinessLocation>.unmodifiable(_locations);
+
+  BusinessLocation? get primaryLocation {
+    for (final BusinessLocation location in _locations) {
+      if (location.isPrimary) {
+        return location;
+      }
+    }
+    return _locations.isEmpty ? null : _locations.first;
+  }
+
+  String get businessDisplayName {
+    final String profileName = _businessProfile?.name.trim() ?? '';
+    if (profileName.isNotEmpty) {
+      return profileName;
+    }
+    if (isApiBusiness) {
+      return 'Your business';
+    }
+    return businessName;
+  }
+
+  String get businessDisplayEmail {
+    final String profileEmail = _businessProfile?.email.trim() ?? '';
+    if (profileEmail.isNotEmpty) {
+      return profileEmail;
+    }
+    return _session?.user.email ?? businessEmail;
+  }
+
+  String get businessInitials {
+    final BusinessProfile? profile = _businessProfile;
+    if (profile != null) {
+      return profile.initials;
+    }
+    final List<String> parts = businessDisplayName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((String part) => part.isNotEmpty)
+        .toList(growable: false);
+    if (parts.isEmpty) {
+      return 'WL';
+    }
+    if (parts.length == 1) {
+      return parts.first.substring(0, 1).toUpperCase();
+    }
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  bool get businessVerified => _businessProfile?.isVerified ?? !isApiBusiness;
+
+  bool get businessLoading => isApiBusiness && _businessLoading;
+
+  bool get businessLoaded => _businessLoaded;
+
+  String? get businessError => isApiBusiness ? _businessError : null;
+
+  String? get profileError => isApiBusiness ? _profileError : null;
+
+  String? get dashboardError => isApiBusiness ? _dashboardError : null;
+
+  String? get offersError => isApiBusiness ? _offersError : null;
+
+  String? get ordersError => isApiBusiness ? _ordersError : null;
+
+  String? get locationsError => isApiBusiness ? _locationsError : null;
+
+  BusinessApi? get _businessClient {
+    if (!isApiBusiness) {
+      return null;
+    }
+    return _businessApi ??= BusinessApi(accessToken: _session!.accessToken);
+  }
+
+  void signIn(AuthSession session) {
+    _session = session;
+    _sessionGeneration++;
+    _resetBusinessState();
+    notifyListeners();
+    if (session.user.isBusiness) {
+      unawaited(loadBusinessData());
+    }
+  }
+
+  void signOut() {
+    _session = null;
+    _sessionGeneration++;
+    _resetBusinessState();
+    notifyListeners();
+  }
+
+  void _resetBusinessState() {
+    _businessApi?.close();
+    _businessApi = null;
+    _apiOffers.clear();
+    _apiOrders.clear();
+    _locations = <BusinessLocation>[];
+    _businessProfile = null;
+    _businessDashboard = null;
+    _businessLoading = false;
+    _businessLoaded = false;
+    _businessError = null;
+    _profileError = null;
+    _dashboardError = null;
+    _offersError = null;
+    _ordersError = null;
+    _locationsError = null;
+  }
+
+  /// Loads the signed-in business once. Safe to call from page init hooks.
+  void ensureBusinessDataLoaded() {
+    if (!isApiBusiness || _businessLoaded || _businessLoading) {
+      return;
+    }
+    unawaited(loadBusinessData());
+  }
+
+  /// Loads profile, dashboard, offers, orders and locations in parallel.
+  ///
+  /// Each section keeps its own error so a single failing endpoint does not
+  /// hide the rest of the page. Pass [force] to refresh after a retry.
+  Future<void> loadBusinessData({bool force = false}) async {
+    if (!isApiBusiness || (_businessLoading && !force)) {
+      return;
+    }
+    final int generation = _sessionGeneration;
+    _businessLoading = true;
+    _businessError = null;
+    notifyListeners();
+
+    try {
+      await Future.wait<void>(<Future<void>>[
+        _loadProfile(generation),
+        _loadDashboard(generation),
+        _loadOffers(generation),
+        _loadOrders(generation),
+        _loadLocations(generation),
+      ]);
+    } catch (_) {
+      // Each loader already reports its own API error. Anything unexpected
+      // still leaves the rest of the page usable and retryable.
+    }
+
+    if (generation != _sessionGeneration) {
+      return;
+    }
+    _businessLoading = false;
+    _businessLoaded = true;
+    _businessError =
+        _profileError ??
+        _dashboardError ??
+        _offersError ??
+        _ordersError ??
+        _locationsError;
+    notifyListeners();
+  }
+
+  Future<void> _loadProfile(int generation) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      return;
+    }
+    try {
+      final BusinessProfile profile = await api.profile();
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _businessProfile = profile;
+      _profileError = null;
+    } on BusinessApiException catch (error) {
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _profileError = error.message;
+    }
+  }
+
+  Future<void> _loadDashboard(int generation) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      return;
+    }
+    try {
+      final BusinessDashboardSummary dashboard = await api.dashboard();
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _businessDashboard = dashboard;
+      _dashboardError = null;
+    } on BusinessApiException catch (error) {
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _dashboardError = error.message;
+    }
+  }
+
+  Future<void> _loadOffers(int generation) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      return;
+    }
+    try {
+      final List<BusinessOffer> loaded = <BusinessOffer>[];
+      int page = 0;
+      int totalPages = 1;
+      do {
+        final ApiPage<BusinessOffer> result = await api.offers(page: page);
+        loaded.addAll(result.items);
+        totalPages = result.totalPages;
+        page++;
+      } while (page < totalPages && page < 10);
+
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _apiOffers
+        ..clear()
+        ..addAll(loaded);
+      _offersError = null;
+    } on BusinessApiException catch (error) {
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _offersError = error.message;
+    }
+  }
+
+  Future<void> _loadOrders(int generation) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      return;
+    }
+    try {
+      final List<BusinessOrder> loaded = <BusinessOrder>[];
+      int page = 0;
+      int totalPages = 1;
+      do {
+        final ApiPage<BusinessOrder> result = await api.orders(page: page);
+        loaded.addAll(result.items);
+        totalPages = result.totalPages;
+        page++;
+      } while (page < totalPages && page < 10);
+
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _apiOrders
+        ..clear()
+        ..addAll(loaded);
+      _ordersError = null;
+    } on BusinessApiException catch (error) {
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _ordersError = error.message;
+    }
+  }
+
+  Future<void> _loadLocations(int generation) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      return;
+    }
+    try {
+      final List<BusinessLocation> loaded = await api.locations();
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _locations = List<BusinessLocation>.of(loaded);
+      _locationsError = null;
+    } on BusinessApiException catch (error) {
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _locationsError = error.message;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Offers
   // ---------------------------------------------------------------------------
 
-  List<BusinessOffer> get offers => List<BusinessOffer>.unmodifiable(_offers);
+  List<BusinessOffer> get offers {
+    final List<BusinessOffer> source = isApiBusiness ? _apiOffers : _offers;
+    return List<BusinessOffer>.unmodifiable(source.where(_isVisibleOffer));
+  }
 
-  List<BusinessOffer> get activeOffers => _offers
+  List<BusinessOffer> get activeOffers => offers
       .where((BusinessOffer offer) => !offer.isPaused)
       .toList(growable: false);
 
-  /// Offers the customer can currently order.
+  /// Offers the customer can currently order from the demo catalogue.
   List<BusinessOffer> get customerOffers => _offers
       .where((BusinessOffer offer) => !offer.isPaused && offer.available > 0)
       .toList(growable: false);
 
-  /// Customer-facing deals derived from the shared offers.
+  /// Customer-facing deals derived from the shared demo offers.
   List<Deal> get deals {
     final List<BusinessOffer> live = customerOffers;
     return <Deal>[for (int i = 0; i < live.length; i++) _toDeal(live[i], i)];
   }
 
   BusinessOffer? offerById(String id) {
-    final int index = _offers.indexWhere(
-      (BusinessOffer offer) => offer.id == id,
+    final List<BusinessOffer> source = isApiBusiness ? _apiOffers : _offers;
+    final int index = source.indexWhere(
+      (BusinessOffer offer) => offer.id == id && _isVisibleOffer(offer),
     );
-    return index == -1 ? null : _offers[index];
+    return index == -1 ? null : source[index];
+  }
+
+  /// The API's `status=ALL` also returns soft-deleted and expired offers, so
+  /// they are hidden from the dashboard.
+  static bool _isVisibleOffer(BusinessOffer offer) {
+    final String status = offer.status.toUpperCase();
+    return status != 'DELETED' && status != 'EXPIRED';
   }
 
   /// Publishes a new offer and makes it immediately visible to the customer.
-  BusinessOffer createOffer({
+  ///
+  /// With a backend session the offer is created through the API; otherwise
+  /// it is added to the in-memory demo catalogue.
+  Future<BusinessOffer> createOffer({
     required String title,
     required String category,
     required String description,
@@ -94,57 +412,166 @@ class AppStore extends ChangeNotifier {
     required double price,
     required int quantity,
     required String pickupWindow,
+    DateTime? pickupStartAt,
+    DateTime? pickupEndAt,
     String? imageAsset,
-  }) {
-    final BusinessOffer offer = BusinessOffer(
-      id: 'offer-${_nextOfferNumber++}',
-      title: title,
-      imageAsset: imageAsset ?? AppAssets.offerCroissant,
-      available: quantity,
-      price: price,
-      originalPrice: originalPrice,
-      stockLevel: stockLevelFor(quantity),
-      category: category,
-      description: description,
-      pickupWindow: pickupWindow,
-    );
-    _offers.insert(0, offer);
+  }) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      final BusinessOffer offer = BusinessOffer(
+        id: 'offer-${_nextOfferNumber++}',
+        title: title,
+        imageAsset: imageAsset ?? AppAssets.offerCroissant,
+        available: quantity,
+        price: price,
+        originalPrice: originalPrice,
+        stockLevel: stockLevelFor(quantity),
+        category: category,
+        description: description,
+        pickupWindow: pickupWindow,
+      );
+      _offers.insert(0, offer);
+      notifyListeners();
+      return offer;
+    }
+
+    if (pickupStartAt == null ||
+        pickupEndAt == null ||
+        !pickupEndAt.isAfter(pickupStartAt)) {
+      throw const BusinessApiException(
+        'Enter a pickup window such as 18:00 – 20:00.',
+      );
+    }
+    final BusinessLocation? location = primaryLocation;
+    if (location == null) {
+      throw const BusinessApiException(
+        'Add a pickup address in Business details before publishing.',
+      );
+    }
+
+    final int generation = _sessionGeneration;
+    final BusinessOffer offer = await api.createOffer(<String, Object?>{
+      'title': title,
+      'category': category,
+      'description': description,
+      'originalPrice': _money(originalPrice),
+      'price': _money(price),
+      'quantity': quantity,
+      'pickupStartAt': pickupStartAt.toUtc().toIso8601String(),
+      'pickupEndAt': pickupEndAt.toUtc().toIso8601String(),
+      'imageAsset': imageAsset != null && imageAsset.startsWith('http')
+          ? imageAsset
+          : AppAssets.remoteOfferImage,
+      'locationId': location.id,
+      'currency': 'EUR',
+    });
+
+    if (generation != _sessionGeneration) {
+      return offer;
+    }
+    _apiOffers.insert(0, offer);
     notifyListeners();
+    unawaited(_loadDashboard(generation));
     return offer;
   }
 
-  void updateOffer(BusinessOffer updated) {
-    final int index = _offers.indexWhere(
-      (BusinessOffer offer) => offer.id == updated.id,
-    );
-    if (index == -1) {
+  /// Updates an existing offer.
+  ///
+  /// Demo offers accept title, stock and price. Live offers only patch title
+  /// and price because the API's `quantity` is the total stock including
+  /// already-reserved items.
+  Future<void> updateOffer(BusinessOffer updated) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      final int index = _offers.indexWhere(
+        (BusinessOffer offer) => offer.id == updated.id,
+      );
+      if (index == -1) {
+        return;
+      }
+      _offers[index] = updated;
+      notifyListeners();
       return;
     }
-    _offers[index] = updated;
+
+    final int generation = _sessionGeneration;
+    final BusinessOffer result = await api.patchOffer(
+      updated.id,
+      <String, Object?>{'title': updated.title, 'price': _money(updated.price)},
+    );
+    if (generation != _sessionGeneration) {
+      return;
+    }
+    _replaceApiOffer(result);
     notifyListeners();
+    unawaited(_loadDashboard(generation));
   }
 
-  void deleteOffer(String id) {
-    final int index = _offers.indexWhere(
-      (BusinessOffer offer) => offer.id == id,
-    );
-    if (index == -1) {
+  Future<void> deleteOffer(String id) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      final int index = _offers.indexWhere(
+        (BusinessOffer offer) => offer.id == id,
+      );
+      if (index == -1) {
+        return;
+      }
+      _offers.removeAt(index);
+      notifyListeners();
       return;
     }
-    _offers.removeAt(index);
+
+    final int generation = _sessionGeneration;
+    await api.deleteOffer(id);
+    if (generation != _sessionGeneration) {
+      return;
+    }
+    _apiOffers.removeWhere((BusinessOffer offer) => offer.id == id);
     notifyListeners();
+    unawaited(_loadDashboard(generation));
   }
 
-  void toggleOfferPaused(String id) {
-    final int index = _offers.indexWhere(
-      (BusinessOffer offer) => offer.id == id,
-    );
-    if (index == -1) {
+  Future<void> toggleOfferPaused(String id) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      final int index = _offers.indexWhere(
+        (BusinessOffer offer) => offer.id == id,
+      );
+      if (index == -1) {
+        return;
+      }
+      final BusinessOffer offer = _offers[index];
+      _offers[index] = offer.copyWith(isPaused: !offer.isPaused);
+      notifyListeners();
       return;
     }
-    final BusinessOffer offer = _offers[index];
-    _offers[index] = offer.copyWith(isPaused: !offer.isPaused);
+
+    final BusinessOffer? offer = offerById(id);
+    if (offer == null) {
+      return;
+    }
+
+    final int generation = _sessionGeneration;
+    final BusinessOffer result = offer.isPaused
+        ? await api.resumeOffer(id)
+        : await api.pauseOffer(id);
+    if (generation != _sessionGeneration) {
+      return;
+    }
+    _replaceApiOffer(result);
     notifyListeners();
+    unawaited(_loadDashboard(generation));
+  }
+
+  void _replaceApiOffer(BusinessOffer offer) {
+    final int index = _apiOffers.indexWhere(
+      (BusinessOffer item) => item.id == offer.id,
+    );
+    if (index == -1) {
+      _apiOffers.insert(0, offer);
+      return;
+    }
+    _apiOffers[index] = offer;
   }
 
   static OfferStockLevel stockLevelFor(int available) {
@@ -156,6 +583,8 @@ class AppStore extends ChangeNotifier {
     }
     return OfferStockLevel.high;
   }
+
+  static double _money(double value) => double.parse(value.toStringAsFixed(2));
 
   Deal _toDeal(BusinessOffer offer, int index) {
     final List<String> parts = offer.pickupWindow
@@ -195,15 +624,49 @@ class AppStore extends ChangeNotifier {
   // Orders
   // ---------------------------------------------------------------------------
 
-  List<BusinessOrder> get orders => List<BusinessOrder>.unmodifiable(_orders);
+  List<BusinessOrder> get orders {
+    final List<BusinessOrder> source = isApiBusiness ? _apiOrders : _orders;
+    return List<BusinessOrder>.unmodifiable(source);
+  }
 
-  List<BusinessOrder> get activeOrders => _orders
-      .where((BusinessOrder order) => !order.isCompleted)
+  List<BusinessOrder> get activeOrders => orders
+      .where((BusinessOrder order) => !order.isCompleted && !order.isCanceled)
       .toList(growable: false);
 
-  List<BusinessOrder> get completedOrders => _orders
+  List<BusinessOrder> get completedOrders => orders
       .where((BusinessOrder order) => order.isCompleted)
       .toList(growable: false);
+
+  /// Orders that no longer need action: collected or canceled.
+  List<BusinessOrder> get archivedOrders => orders
+      .where((BusinessOrder order) => order.isCompleted || order.isCanceled)
+      .toList(growable: false);
+
+  /// Validates a pickup code through the API, or completes the demo order.
+  Future<void> validatePickup(BusinessOrder order, String code) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      completeOrder(order.id);
+      return;
+    }
+
+    final int generation = _sessionGeneration;
+    await api.validatePickup(order.id, code);
+    if (generation != _sessionGeneration) {
+      return;
+    }
+    final int index = _apiOrders.indexWhere(
+      (BusinessOrder item) => item.id == order.id,
+    );
+    if (index != -1) {
+      _apiOrders[index] = _apiOrders[index].copyWith(
+        isCompleted: true,
+        status: 'COMPLETED',
+      );
+    }
+    notifyListeners();
+    unawaited(_loadDashboard(generation));
+  }
 
   /// Places an order for [quantity] units of the offer with [offerId].
   ///
@@ -252,13 +715,54 @@ class AppStore extends ChangeNotifier {
     if (index == -1) {
       return;
     }
-    _orders[index] = _orders[index].copyWith(isCompleted: true);
+    _orders[index] = _orders[index].copyWith(
+      isCompleted: true,
+      status: 'COMPLETED',
+    );
     notifyListeners();
   }
 
   String _nextPickupCode() {
     _pickupSeed = (_pickupSeed * 37 + 11) % 9000 + 1000;
     return '$_pickupSeed';
+  }
+
+  // ---------------------------------------------------------------------------
+  // Business profile and locations
+  // ---------------------------------------------------------------------------
+
+  Future<BusinessProfile> updateBusinessProfile(
+    Map<String, Object?> patch,
+  ) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      throw const BusinessApiException(
+        'Sign in with a business account to update these details.',
+      );
+    }
+    final BusinessProfile profile = await api.updateProfile(patch);
+    _businessProfile = profile;
+    notifyListeners();
+    return profile;
+  }
+
+  Future<BusinessLocation> savePrimaryLocation(
+    Map<String, Object?> payload,
+  ) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      throw const BusinessApiException(
+        'Sign in with a business account to save a pickup address.',
+      );
+    }
+    final BusinessLocation location = await api.savePrimaryLocation(payload);
+    _locations = <BusinessLocation>[
+      location,
+      for (final BusinessLocation item in _locations)
+        if (item.id != location.id) item.copyWith(isPrimary: false),
+    ];
+    notifyListeners();
+    return location;
   }
 
   // ---------------------------------------------------------------------------
@@ -314,6 +818,12 @@ class AppStore extends ChangeNotifier {
     _basketQuantity = 0;
     notifyListeners();
     return order;
+  }
+
+  @override
+  void dispose() {
+    _businessApi?.close();
+    super.dispose();
   }
 
   // ---------------------------------------------------------------------------
@@ -392,6 +902,7 @@ class AppStore extends ChangeNotifier {
       price: 2.00,
       timeAgo: '1 h ago',
       isCompleted: true,
+      status: 'COMPLETED',
     ),
     BusinessOrder(
       id: 'WL-8027',
@@ -404,6 +915,7 @@ class AppStore extends ChangeNotifier {
       price: 6.40,
       timeAgo: 'Yesterday',
       isCompleted: true,
+      status: 'COMPLETED',
     ),
   ];
 }

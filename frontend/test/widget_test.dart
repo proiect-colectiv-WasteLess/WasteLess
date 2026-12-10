@@ -20,7 +20,7 @@ void main() {
 
   Future<void> openBusinessDashboard(WidgetTester tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text("Let's get started"));
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text("I'm a business"));
     await tester.pumpAndSettle();
@@ -28,7 +28,7 @@ void main() {
 
   Future<void> openCustomerHome(WidgetTester tester) async {
     await pumpApp(tester);
-    await tester.tap(find.text("Let's get started"));
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text("I'm hungry"));
     await tester.pumpAndSettle();
@@ -65,12 +65,26 @@ void main() {
     expect(find.textContaining('Already a member?'), findsOneWidget);
   });
 
-  testWidgets("Let's get started opens the role selection screen", (
+  testWidgets("Let's get started opens account creation", (
     WidgetTester tester,
   ) async {
     await pumpApp(tester);
 
     await tester.tap(find.text("Let's get started"));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create your\nWasteLess account.'), findsOneWidget);
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Create account'), findsOneWidget);
+    expect(find.text('Explore the demo'), findsNothing);
+  });
+
+  testWidgets('Explore the demo opens the role selection screen', (
+    WidgetTester tester,
+  ) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('How will you'), findsOneWidget);
@@ -83,7 +97,7 @@ void main() {
   ) async {
     await pumpApp(tester);
 
-    await tester.tap(find.text("Let's get started"));
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
     await tester.pumpAndSettle();
@@ -367,7 +381,7 @@ void main() {
     expect(find.text('Late-night pastry box'), findsOneWidget);
 
     await logoutToWelcome(tester);
-    await tester.tap(find.text("Let's get started"));
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text("I'm hungry"));
     await tester.pumpAndSettle();
@@ -400,7 +414,7 @@ void main() {
     expect(find.text('Pastry selection'), findsNothing);
 
     await logoutToWelcome(tester);
-    await tester.tap(find.text("Let's get started"));
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text("I'm hungry"));
     await tester.pumpAndSettle();
@@ -424,7 +438,7 @@ void main() {
     expect(find.text('Resume'), findsOneWidget);
 
     await logoutToWelcome(tester);
-    await tester.tap(find.text("Let's get started"));
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text("I'm hungry"));
     await tester.pumpAndSettle();
@@ -433,7 +447,7 @@ void main() {
     expect(find.text('Pastry selection'), findsOneWidget);
 
     await logoutToWelcome(tester);
-    await tester.tap(find.text("Let's get started"));
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text("I'm a business"));
     await tester.pumpAndSettle();
@@ -447,7 +461,7 @@ void main() {
     expect(find.text('“Croissant rescue bag” is live again.'), findsOneWidget);
 
     await logoutToWelcome(tester);
-    await tester.tap(find.text("Let's get started"));
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text("I'm hungry"));
     await tester.pumpAndSettle();
@@ -485,7 +499,7 @@ void main() {
     expect(find.text('READY FOR PICKUP'), findsWidgets);
 
     await logoutToWelcome(tester);
-    await tester.tap(find.text("Let's get started"));
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text("I'm a business"));
     await tester.pumpAndSettle();
@@ -505,7 +519,7 @@ void main() {
     expect(find.text('Active · 3'), findsOneWidget);
 
     await logoutToWelcome(tester);
-    await tester.tap(find.text("Let's get started"));
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text("I'm hungry"));
     await tester.pumpAndSettle();

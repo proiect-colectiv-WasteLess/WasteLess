@@ -157,11 +157,34 @@ class _WelcomeSheet extends StatelessWidget {
                   const SizedBox(height: 22),
                   AppPrimaryButton(
                     label: "Let's get started",
+                    onPressed: () =>
+                        Navigator.of(context).pushNamed(AppRoutes.register),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
                     onPressed: () => Navigator.of(
                       context,
                     ).pushNamed(AppRoutes.roleSelection),
+                    style: TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: AppColors.sageTint,
+                    ),
+                    child: Text(
+                      'Explore the demo',
+                      style: AppTypography.style(
+                        size: 12.5,
+                        weight: FontWeight.w600,
+                        color: AppColors.sageTint,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 6),
                   const _MemberRow(),
                 ],
               ),

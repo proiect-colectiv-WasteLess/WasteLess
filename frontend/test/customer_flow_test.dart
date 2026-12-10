@@ -16,7 +16,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const WasteLessApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text("Let's get started"));
+    await tester.tap(find.text('Explore the demo'));
     await tester.pumpAndSettle();
     await tester.tap(find.text("I'm hungry"));
     await tester.pumpAndSettle();

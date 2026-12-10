@@ -1,25 +1,63 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/auth/logout.dart';
+import '../../../../core/router/app_routes.dart';
 import '../../../../core/store/app_store.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_snack_bar.dart';
+import '../widgets/business_async_state.dart';
 
 /// Business profile tab: account identity, quick stats and logout.
-class BusinessProfilePage extends StatelessWidget {
+class BusinessProfilePage extends StatefulWidget {
   const BusinessProfilePage({super.key});
 
+  @override
+  State<BusinessProfilePage> createState() => _BusinessProfilePageState();
+}
+
+class _BusinessProfilePageState extends State<BusinessProfilePage> {
   static const List<_ProfileEntry> _entries = <_ProfileEntry>[
-    _ProfileEntry(Icons.storefront_outlined, 'Business details'),
-    _ProfileEntry(Icons.schedule_rounded, 'Opening hours'),
+    _ProfileEntry(
+      Icons.storefront_outlined,
+      'Business details',
+      route: AppRoutes.businessDetails,
+    ),
+    _ProfileEntry(
+      Icons.location_on_outlined,
+      'Pickup location',
+      route: AppRoutes.businessDetails,
+    ),
     _ProfileEntry(Icons.account_balance_wallet_outlined, 'Payout settings'),
     _ProfileEntry(Icons.auto_awesome_outlined, 'AI preferences'),
   ];
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        AppStoreScope.read(context).ensureBusinessDataLoaded();
+      }
+    });
+  }
+
+  Future<void> _refresh() =>
+      AppStoreScope.read(context).loadBusinessData(force: true);
+
+  void _open(_ProfileEntry entry) {
+    final String? route = entry.route;
+    if (route != null) {
+      Navigator.of(context).pushNamed(route);
+      return;
+    }
+    showAppSnackBar(context, '${entry.label} is coming soon.');
+  }
+
+  @override
   Widget build(BuildContext context) {
     final AppStore store = AppStoreScope.of(context);
+    final String? error = store.profileError;
 
     return SafeArea(
       bottom: false,
@@ -41,7 +79,7 @@ class BusinessProfilePage extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                AppStore.businessName,
+                store.businessDisplayName,
                 style: AppTypography.style(
                   size: 22,
                   weight: FontWeight.w800,
@@ -50,7 +88,20 @@ class BusinessProfilePage extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              const _BusinessIdentityCard(),
+              _BusinessIdentityCard(
+                name: store.businessDisplayName,
+                email: store.businessDisplayEmail,
+                initials: store.businessInitials,
+                verified: store.businessVerified,
+              ),
+              if (error != null) ...<Widget>[
+                const SizedBox(height: 12),
+                BusinessErrorCard(
+                  message: error,
+                  onRetry: _refresh,
+                  compact: true,
+                ),
+              ],
               const SizedBox(height: 16),
               _StoreStats(
                 offers: store.offers.length,
@@ -71,10 +122,7 @@ class BusinessProfilePage extends StatelessWidget {
                       _ProfileRow(
                         entry: _entries[i],
                         showDivider: i < _entries.length - 1,
-                        onTap: () => showAppSnackBar(
-                          context,
-                          '${_entries[i].label} is coming soon.',
-                        ),
+                        onTap: () => _open(_entries[i]),
                       ),
                   ],
                 ),
@@ -90,14 +138,25 @@ class BusinessProfilePage extends StatelessWidget {
 }
 
 class _ProfileEntry {
-  const _ProfileEntry(this.icon, this.label);
+  const _ProfileEntry(this.icon, this.label, {this.route});
 
   final IconData icon;
   final String label;
+  final String? route;
 }
 
 class _BusinessIdentityCard extends StatelessWidget {
-  const _BusinessIdentityCard();
+  const _BusinessIdentityCard({
+    required this.name,
+    required this.email,
+    required this.initials,
+    required this.verified,
+  });
+
+  final String name;
+  final String email;
+  final String initials;
+  final bool verified;
 
   @override
   Widget build(BuildContext context) {
@@ -133,7 +192,7 @@ class _BusinessIdentityCard extends StatelessWidget {
               ),
             ),
             child: Text(
-              'F&F',
+              initials,
               style: AppTypography.style(
                 size: 15,
                 weight: FontWeight.w800,
@@ -148,7 +207,9 @@ class _BusinessIdentityCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Text(
-                  AppStore.businessName,
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTypography.style(
                     size: 17,
                     weight: FontWeight.w800,
@@ -158,7 +219,9 @@ class _BusinessIdentityCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  AppStore.businessEmail,
+                  email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: AppTypography.style(
                     size: 11.5,
                     color: AppColors.sageTint.withValues(alpha: 0.82),
@@ -177,14 +240,16 @@ class _BusinessIdentityCard extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      const Icon(
-                        Icons.verified_rounded,
+                      Icon(
+                        verified
+                            ? Icons.verified_rounded
+                            : Icons.schedule_rounded,
                         size: 11,
                         color: AppColors.amberSoft,
                       ),
                       const SizedBox(width: 3),
                       Text(
-                        'VERIFIED PARTNER',
+                        verified ? 'VERIFIED PARTNER' : 'PENDING REVIEW',
                         style: AppTypography.style(
                           size: 8,
                           weight: FontWeight.w800,

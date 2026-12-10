@@ -88,7 +88,9 @@ class OrderCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              if (order.isCompleted)
+              if (order.isCanceled)
+                const _CanceledPill()
+              else if (order.isCompleted)
                 const _CollectedPill()
               else
                 _ValidateButton(onPressed: onValidate),
@@ -153,6 +155,36 @@ class _CollectedPill extends StatelessWidget {
               size: 8,
               weight: FontWeight.w700,
               color: AppColors.forest,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CanceledPill extends StatelessWidget {
+  const _CanceledPill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.danger.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const Icon(Icons.close_rounded, size: 11, color: AppColors.danger),
+          const SizedBox(width: 3),
+          Text(
+            'Canceled',
+            style: AppTypography.style(
+              size: 8,
+              weight: FontWeight.w700,
+              color: AppColors.danger,
             ),
           ),
         ],

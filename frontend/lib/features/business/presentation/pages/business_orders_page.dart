@@ -5,7 +5,9 @@ import '../../../../core/store/app_store.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_snack_bar.dart';
+import '../../data/business_api.dart';
 import '../../domain/models/business_order.dart';
+import '../widgets/business_async_state.dart';
 import '../widgets/order_card.dart';
 import '../widgets/order_tabs.dart';
 import '../widgets/order_validation_sheet.dart';
@@ -23,6 +25,17 @@ class BusinessOrdersPage extends StatefulWidget {
 
 class _BusinessOrdersPageState extends State<BusinessOrdersPage> {
   int _selectedTab = 0;
+  String? _validatingOrderId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        AppStoreScope.read(context).ensureBusinessDataLoaded();
+      }
+    });
+  }
 
   Future<void> _validateOrder(BusinessOrder order) async {
     final bool confirmed = await showOrderValidationSheet(context, order);
@@ -30,18 +43,38 @@ class _BusinessOrdersPageState extends State<BusinessOrdersPage> {
       return;
     }
 
-    AppStoreScope.read(context).completeOrder(order.id);
-    showAppSnackBar(context, 'Order #${order.id} completed.');
+    setState(() => _validatingOrderId = order.id);
+    try {
+      await AppStoreScope.read(context).validatePickup(order, order.code);
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, 'Order #${order.id} completed.');
+    } on BusinessApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, error.message);
+    } finally {
+      if (mounted) {
+        setState(() => _validatingOrderId = null);
+      }
+    }
   }
+
+  Future<void> _refresh() =>
+      AppStoreScope.read(context).loadBusinessData(force: true);
 
   @override
   Widget build(BuildContext context) {
     final AppStore store = AppStoreScope.of(context);
     final List<BusinessOrder> activeOrders = store.activeOrders;
-    final List<BusinessOrder> completedOrders = store.completedOrders;
+    final List<BusinessOrder> completedOrders = store.archivedOrders;
     final List<BusinessOrder> visibleOrders = _selectedTab == 0
         ? activeOrders
         : completedOrders;
+    final String? error = store.ordersError;
+    final bool loading = store.businessLoading && store.orders.isEmpty;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark.copyWith(
@@ -81,24 +114,44 @@ class _BusinessOrdersPageState extends State<BusinessOrdersPage> {
                   ),
                 ),
                 const SizedBox(height: 14),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: BusinessErrorCard(
+                      message: error,
+                      onRetry: _refresh,
+                      compact: true,
+                    ),
+                  ),
                 Expanded(
-                  child: visibleOrders.isEmpty
+                  child: loading
+                      ? const BusinessLoadingState(
+                          label: 'Loading your orders…',
+                        )
+                      : visibleOrders.isEmpty
                       ? _OrdersEmptyState(completed: _selectedTab == 1)
-                      : ListView.separated(
-                          physics: const ClampingScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                          itemCount: visibleOrders.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (BuildContext context, int index) {
-                            final BusinessOrder order = visibleOrders[index];
-                            return OrderCard(
-                              order: order,
-                              onValidate: order.isCompleted
-                                  ? null
-                                  : () => _validateOrder(order),
-                            );
-                          },
+                      : RefreshIndicator(
+                          color: AppColors.forest,
+                          onRefresh: _refresh,
+                          child: ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            itemCount: visibleOrders.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (BuildContext context, int index) {
+                              final BusinessOrder order = visibleOrders[index];
+                              return OrderCard(
+                                order: order,
+                                onValidate:
+                                    order.isCompleted ||
+                                        order.isCanceled ||
+                                        _validatingOrderId != null
+                                    ? null
+                                    : () => _validateOrder(order),
+                              );
+                            },
+                          ),
                         ),
                 ),
               ],

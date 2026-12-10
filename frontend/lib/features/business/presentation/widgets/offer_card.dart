@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_cover_image.dart';
 import '../../domain/models/business_offer.dart';
 
 /// A published offer with quick view, edit, pause and delete actions.
@@ -49,7 +50,7 @@ class OfferCard extends StatelessWidget {
                 opacity: paused ? 0.55 : 1,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: Image.asset(
+                  child: AppCoverImage(
                     offer.imageAsset,
                     width: 70,
                     height: 70,

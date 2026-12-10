@@ -31,7 +31,7 @@ WasteLess/
     │       │   ├── domain/       # Customer-facing Deal model
     │       │   └── presentation/ # Home, Explore, Product, Basket, Payment...
     │       └── business/
-    │           ├── data/         # AI prediction repository
+    │           ├── data/         # Backend business client + AI predictions
     │           ├── domain/       # Shared offer + order models, draft, prediction
     │           └── presentation/ # Dashboard, insights, orders, offer form
     └── test/                 # Widget tests
@@ -43,52 +43,64 @@ without disturbing the rest of the app.
 
 ## Shared in-memory store
 
-The app ships one hardcoded customer (**Noa Martins**) and one hardcoded
+The demo ships one hardcoded customer (**Noa Martins**) and one hardcoded
 business (**Fresh Bakery**). `AppStore` in `lib/core/store/` is the single
 source of truth for offers, orders and the customer basket, and is created once
 above `MaterialApp` so it survives logout and role switching.
 
-- Business offer changes (create, edit, pause, delete) are reflected instantly
-  in the business dashboard and in the customer’s deal feed.
-- A customer order decrements the offer’s remaining stock and appears in both
-  the customer’s Orders tab and the business Orders tab.
-- Validating a pickup moves the shared order to Completed on both sides.
-- Logging out returns to the welcome screen without clearing anything; all
-  state resets only when the app process restarts.
+- Without a session, the business and customer areas run entirely on seed data,
+  so the demo works offline.
+- Signing in with a business account loads the profile, dashboard, locations,
+  offers and orders from the backend. Business pages then read and write the
+  real API; the customer demo catalogue is untouched.
+- Signing in with a customer account keeps the customer experience on seed data.
+- Demo offer changes (create, edit, pause, delete) are reflected instantly in
+  the business dashboard and in the customer’s deal feed.
+- A demo customer order decrements the offer’s remaining stock and appears in
+  both the customer’s Orders tab and the business Orders tab.
+- Validating a pickup moves the order to Completed; through the API it calls
+  `POST /businesses/me/orders/{id}/validate-pickup`.
+- Logging out clears the backend session and returns to the welcome screen.
 
 ## Screens
 
 1. **Welcome** — full-bleed food photography, brand lockup, value proposition,
-   and the “Let’s get started” call to action.
-2. **Role selection** — choose between the client (“I’m hungry”) and business
-   paths. Reached from the welcome CTA; the back action returns to it.
-3. **Business dashboard** — revenue snapshot, performance stats, and the
-   published offers list with view, edit, pause and delete actions. Entering it
-   from “I’m a business” makes the business tab shell the app root, so the
-   footer navigation stays fixed across Dashboard, AI Insights, Orders and
-   Profile.
-4. **AI Insights** — the assistant’s greeting, predicted surplus, potential
+   and the “Let’s get started” call to action, which opens account creation.
+   “Explore the demo” opens role selection for a no-sign-in tour.
+2. **Create account / Log in** — role-aware sign-up against the backend, with
+   business name fields for partners and an automatic login after registration.
+3. **Role selection** — choose between the client (“I’m hungry”) and business
+   paths for the demo. Reached from “Explore the demo”.
+4. **Business dashboard** — revenue snapshot, performance stats, and the
+   published offers list with view, edit, pause and delete actions. With a
+   business session everything is loaded from the API; otherwise the seed data
+   is shown. Entering it from “I’m a business” makes the business tab shell the
+   app root, so the footer navigation stays fixed across Dashboard, AI Insights,
+   Orders and Profile.
+5. **AI Insights** — the assistant’s greeting, predicted surplus, potential
    loss and savings, plus item-level predictions with discount
-   recommendations and a create-offer shortcut.
-5. **Create offer** — a form for product details, pricing and pickup windows
-   with a live savings breakdown. Opens empty from the dashboard, or
-   prefilled when started from an AI prediction.
-6. **Orders** — active and completed tabs. Active orders show their pickup
+   recommendations and a create-offer shortcut. Uses the local demo predictor.
+6. **Create offer** — a form for product details, pricing and pickup windows
+   with a live savings breakdown. Publishes through the API when signed in,
+   requires a complete pickup address, and opens empty from the dashboard or
+   prefilled from an AI prediction.
+7. **Orders** — active and archived tabs. Active orders show their pickup
    window, code, price and a validation action; validating a code confirms the
-   pickup and moves the order to the completed archive. Customer orders placed
-   in the other role show up here immediately.
-7. **Business profile** — account identity, live offer/order stats, settings
-   shortcuts and the logout action.
-8. **Customer home** — greeting, search, promo banner, categories and the
-   closest / almost-gone deals, generated from the business’s live offers.
+   pickup and moves the order to the archive. Customer orders placed in the
+   other role show up here immediately.
+8. **Business profile and details** — account identity, live offer/order stats,
+   settings shortcuts, logout, and an editor for the business profile and
+   primary pickup address.
+9. **Customer home** — greeting, search, promo banner, categories and the
+   closest / almost-gone deals, generated from the demo offers.
    Entered from "I'm hungry"; the footer (Home, Explore, Orders, Profile)
    stays fixed and a floating basket appears once something is added.
-9. **Explore** — radius, category, discount, sort and quick filters over the
-   nearby deals.
-10. **Product → Basket → Payment → Success** — deal detail with pickup info,
+10. **Explore** — radius, category, discount, sort and quick filters over the
+    nearby deals.
+11. **Product → Basket → Payment → Success** — deal detail with pickup info,
     quantity stepper and savings summary, a (mock) card checkout, and the
     pickup ticket with code. Paying creates the order for both roles.
-11. **Notifications, Orders and Profile** — alerts that deep-link to deals,
+12. **Notifications, Orders and Profile** — alerts that deep-link to deals,
     active/completed orders with pickup code, and the impact card with account
     menu and logout.
 
@@ -101,6 +113,12 @@ flutter run
 ```
 
 Requires Flutter 3.44+ (Dart 3.12+).
+
+The app expects the backend at `http://localhost:8080` (Android emulators use
+`http://10.0.2.2:8080`). Override it with
+`--dart-define=API_BASE_URL=https://your-api.example`. Without a backend the
+demo flows still work from seed data; signing in with a business account loads
+that business from the API.
 
 ## Quality checks
 
