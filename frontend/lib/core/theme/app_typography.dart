@@ -66,20 +66,8 @@ abstract final class AppTypography {
     bodyLarge: style(size: 15, height: 1.5, letterSpacing: -0.1),
     bodyMedium: style(size: 14, height: 1.45, letterSpacing: -0.05),
     bodySmall: style(size: 13, height: 1.4),
-    labelLarge: style(
-      size: 15.5,
-      weight: FontWeight.w700,
-      letterSpacing: 0.1,
-    ),
-    labelMedium: style(
-      size: 12,
-      weight: FontWeight.w700,
-      letterSpacing: 1.4,
-    ),
-    labelSmall: style(
-      size: 11,
-      weight: FontWeight.w700,
-      letterSpacing: 1.5,
-    ),
+    labelLarge: style(size: 15.5, weight: FontWeight.w700, letterSpacing: 0.1),
+    labelMedium: style(size: 12, weight: FontWeight.w700, letterSpacing: 1.4),
+    labelSmall: style(size: 11, weight: FontWeight.w700, letterSpacing: 1.5),
   );
 }

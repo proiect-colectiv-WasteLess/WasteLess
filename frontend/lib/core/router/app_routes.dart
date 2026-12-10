@@ -1,7 +1,10 @@
 abstract final class AppRoutes {
   static const String welcome = '/';
+  static const String login = '/login';
+  static const String register = '/register';
   static const String roleSelection = '/role-selection';
   static const String businessDashboard = '/business';
+  static const String businessDetails = '/business/details';
   static const String createOffer = '/business/create-offer';
 
   // Customer ("I'm hungry") flow.

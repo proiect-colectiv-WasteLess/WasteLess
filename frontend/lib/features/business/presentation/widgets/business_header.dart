@@ -8,17 +8,19 @@ class BusinessHeader extends StatelessWidget {
   const BusinessHeader({
     super.key,
     this.businessName = 'Fresh Bakery',
+    this.initials,
     this.onNotificationsPressed,
   });
 
   final String businessName;
+  final String? initials;
   final VoidCallback? onNotificationsPressed;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: <Widget>[
-        const _BusinessAvatar(),
+        _BusinessAvatar(initials: initials ?? _initialsFor(businessName)),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -58,7 +60,9 @@ class BusinessHeader extends StatelessWidget {
 }
 
 class _BusinessAvatar extends StatelessWidget {
-  const _BusinessAvatar();
+  const _BusinessAvatar({required this.initials});
+
+  final String initials;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +90,7 @@ class _BusinessAvatar extends StatelessWidget {
         ],
       ),
       child: Text(
-        'F&F',
+        initials,
         style: AppTypography.style(
           size: 12.5,
           weight: FontWeight.w800,
@@ -96,6 +100,21 @@ class _BusinessAvatar extends StatelessWidget {
       ),
     );
   }
+}
+
+String _initialsFor(String name) {
+  final List<String> parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((String part) => part.isNotEmpty)
+      .toList(growable: false);
+  if (parts.isEmpty) {
+    return 'WL';
+  }
+  if (parts.length == 1) {
+    return parts.first.substring(0, 1).toUpperCase();
+  }
+  return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
 }
 
 class _NotificationsButton extends StatelessWidget {

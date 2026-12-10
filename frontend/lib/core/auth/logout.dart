@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../router/app_routes.dart';
+import '../store/app_store.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_typography.dart';
 
@@ -71,6 +72,8 @@ Future<void> logout(BuildContext context) async {
   if (!context.mounted || confirmed != true) {
     return;
   }
+
+  AppStoreScope.read(context).signOut();
 
   Navigator.of(
     context,
