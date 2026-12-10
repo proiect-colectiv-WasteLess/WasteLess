@@ -109,3 +109,11 @@ cd frontend
 flutter analyze
 flutter test
 ```
+
+## Continuous integration
+
+`.github/workflows/frontend.yml` runs on every push and pull request that
+touches `frontend/`: it verifies `dart format`, runs `flutter analyze` with
+warnings and infos treated as errors, executes the test suite with coverage,
+and builds the release web bundle. Reports and the bundle are kept as build
+artifacts.
