@@ -61,8 +61,7 @@ public class SecurityConfiguration {
   }
 
   @Bean
-  CorsConfigurationSource corsConfigurationSource(
-      @Value("${app.cors-origins}") String origins) {
+  CorsConfigurationSource corsConfigurationSource(@Value("${app.cors-origins}") String origins) {
     var c = new CorsConfiguration();
     c.setAllowedOrigins(
         Arrays.stream(origins.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList());
