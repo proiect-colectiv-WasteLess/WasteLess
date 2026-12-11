@@ -14,3 +14,4 @@ springdoc:
     enabled: true
 app:
   jwt-secret: ${JWT_SECRET:development-placeholder-never-use-in-production}
+  cors-origins: ${CORS_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
