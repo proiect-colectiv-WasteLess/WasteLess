@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../../../core/auth/auth_api.dart';
+import '../../../../core/auth/auth_session.dart';
 import '../domain/models/business_dashboard_summary.dart';
 import '../domain/models/business_offer.dart';
 import '../domain/models/business_order.dart';
@@ -219,15 +220,52 @@ class BusinessApi {
         .toList(growable: false);
   }
 
-  Future<BusinessLocation> savePrimaryLocation(
-    Map<String, Object?> payload,
-  ) async {
+  Future<BusinessLocation> createLocation(Map<String, Object?> payload) async {
     final Object? body = await _send(
-      'PUT',
-      '/api/v1/businesses/me/location',
+      'POST',
+      '/api/v1/businesses/me/locations',
       body: payload,
     );
     return BusinessLocation.fromJson(_asMap(body));
+  }
+
+  Future<BusinessLocation> updateLocation(
+    String id,
+    Map<String, Object?> patch,
+  ) async {
+    final Object? body = await _send(
+      'PATCH',
+      '/api/v1/businesses/me/locations/$id',
+      body: patch,
+    );
+    return BusinessLocation.fromJson(_asMap(body));
+  }
+
+  Future<void> deleteLocation(String id) async {
+    await _send('DELETE', '/api/v1/businesses/me/locations/$id');
+  }
+
+  Future<AuthUser> updateAccount(Map<String, Object?> patch) async {
+    final Object? body = await _send('PATCH', '/api/v1/users/me', body: patch);
+    return AuthUser.fromJson(_asMap(body));
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _send(
+      'POST',
+      '/api/v1/users/me/password',
+      body: <String, Object?>{
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      },
+    );
+  }
+
+  Future<void> signOutEverywhere() async {
+    await _send('POST', '/api/v1/auth/logout-all');
   }
 
   Future<Object?> _send(
