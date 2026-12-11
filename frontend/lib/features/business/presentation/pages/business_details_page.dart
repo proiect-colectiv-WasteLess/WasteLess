@@ -1,21 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/router/app_routes.dart';
 import '../../../../core/store/app_store.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
-import '../../../../core/widgets/app_back_button.dart';
 import '../../../../core/widgets/app_snack_bar.dart';
 import '../../data/business_api.dart';
 import '../../domain/models/business_profile.dart';
 import '../widgets/business_async_state.dart';
+import '../widgets/business_form.dart';
 
-/// Editor for the business profile and its primary pickup address.
+/// Editor for the public business profile.
 ///
-/// Both sections map one-to-one onto `PATCH /api/v1/businesses/me` and
-/// `PUT /api/v1/businesses/me/location`, so the data shown on the dashboard
-/// and used when publishing offers stays in sync with the backend.
+/// Maps one-to-one onto `PATCH /api/v1/businesses/me`, so the data shown on
+/// the dashboard and used when publishing offers stays in sync with the
+/// backend. Pickup addresses are managed on [AppRoutes.businessLocations].
 class BusinessDetailsPage extends StatefulWidget {
   const BusinessDetailsPage({super.key});
 
@@ -29,22 +30,13 @@ class _BusinessDetailsPageState extends State<BusinessDetailsPage> {
   final TextEditingController _phone = TextEditingController();
   final TextEditingController _vat = TextEditingController();
   final TextEditingController _description = TextEditingController();
-
-  final TextEditingController _label = TextEditingController();
-  final TextEditingController _address1 = TextEditingController();
-  final TextEditingController _address2 = TextEditingController();
-  final TextEditingController _city = TextEditingController();
-  final TextEditingController _postalCode = TextEditingController();
-  final TextEditingController _country = TextEditingController(text: 'RO');
-  final TextEditingController _latitude = TextEditingController();
-  final TextEditingController _longitude = TextEditingController();
+  final TextEditingController _logoUrl = TextEditingController();
+  final TextEditingController _coverUrl = TextEditingController();
 
   AppStore? _store;
   bool _prefilled = false;
   bool _savingProfile = false;
-  bool _savingLocation = false;
   String? _profileError;
-  String? _locationError;
 
   @override
   void initState() {
@@ -69,14 +61,8 @@ class _BusinessDetailsPageState extends State<BusinessDetailsPage> {
     _phone.dispose();
     _vat.dispose();
     _description.dispose();
-    _label.dispose();
-    _address1.dispose();
-    _address2.dispose();
-    _city.dispose();
-    _postalCode.dispose();
-    _country.dispose();
-    _latitude.dispose();
-    _longitude.dispose();
+    _logoUrl.dispose();
+    _coverUrl.dispose();
     super.dispose();
   }
 
@@ -116,21 +102,17 @@ class _BusinessDetailsPageState extends State<BusinessDetailsPage> {
     _phone.text = profile?.phone ?? '';
     _vat.text = profile?.vatNumber ?? '';
     _description.text = profile?.description ?? '';
-
-    final BusinessLocation? location =
-        store.primaryLocation ?? profile?.primaryLocation;
-    _label.text = location?.label ?? '';
-    _address1.text = location?.addressLine1 ?? '';
-    _address2.text = location?.addressLine2 ?? '';
-    _city.text = location?.city ?? '';
-    _postalCode.text = location?.postalCode ?? '';
-    _country.text = (location?.countryCode ?? '').isEmpty
-        ? 'RO'
-        : location!.countryCode;
-    _latitude.text = location?.latitude?.toString() ?? '';
-    _longitude.text = location?.longitude?.toString() ?? '';
+    _logoUrl.text = profile?.logoUrl ?? '';
+    _coverUrl.text = profile?.coverUrl ?? '';
 
     setState(() => _prefilled = true);
+  }
+
+  bool _isHttpUrl(String value) {
+    final Uri? uri = Uri.tryParse(value);
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
   }
 
   Future<void> _saveProfile() async {
@@ -141,12 +123,21 @@ class _BusinessDetailsPageState extends State<BusinessDetailsPage> {
 
     final String name = _name.text.trim();
     final String email = _email.text.trim();
+    final String logoUrl = _logoUrl.text.trim();
+    final String coverUrl = _coverUrl.text.trim();
+    String? error;
     if (name.isEmpty) {
-      setState(() => _profileError = 'Enter your business name.');
-      return;
+      error = 'Enter your business name.';
+    } else if (email.isNotEmpty &&
+        (!email.contains('@') || !email.contains('.'))) {
+      error = 'Enter a valid email address.';
+    } else if (logoUrl.isNotEmpty && !_isHttpUrl(logoUrl)) {
+      error = 'Enter a logo URL starting with http:// or https://.';
+    } else if (coverUrl.isNotEmpty && !_isHttpUrl(coverUrl)) {
+      error = 'Enter a cover image URL starting with http:// or https://.';
     }
-    if (email.isNotEmpty && (!email.contains('@') || !email.contains('.'))) {
-      setState(() => _profileError = 'Enter a valid email address.');
+    if (error != null) {
+      setState(() => _profileError = error);
       return;
     }
 
@@ -162,6 +153,8 @@ class _BusinessDetailsPageState extends State<BusinessDetailsPage> {
         'phone': _phone.text.trim(),
         'vatNumber': _vat.text.trim(),
         'description': _description.text.trim(),
+        'logoUrl': logoUrl,
+        'coverUrl': coverUrl,
       });
       if (!mounted) {
         return;
@@ -179,78 +172,11 @@ class _BusinessDetailsPageState extends State<BusinessDetailsPage> {
     }
   }
 
-  Future<void> _saveLocation() async {
-    final AppStore? store = _store;
-    if (store == null || !store.isApiBusiness) {
-      return;
-    }
-
-    final String address1 = _address1.text.trim();
-    final String city = _city.text.trim();
-    final String country = _country.text.trim().toUpperCase();
-    final double? latitude = double.tryParse(
-      _latitude.text.trim().replaceAll(',', '.'),
-    );
-    final double? longitude = double.tryParse(
-      _longitude.text.trim().replaceAll(',', '.'),
-    );
-    String? error;
-    if (address1.isEmpty) {
-      error = 'Enter the street and number of your pickup address.';
-    } else if (city.isEmpty) {
-      error = 'Enter the city of your pickup address.';
-    } else if (!RegExp(r'^[A-Za-z]{2}$').hasMatch(country)) {
-      error = 'Use a two-letter country code, such as RO.';
-    } else if (country == 'ZZ') {
-      error = 'Enter the country where customers pick up their orders.';
-    } else if (latitude == null || latitude < -90 || latitude > 90) {
-      error = 'Enter a latitude between -90 and 90.';
-    } else if (longitude == null || longitude < -180 || longitude > 180) {
-      error = 'Enter a longitude between -180 and 180.';
-    }
-    if (error != null) {
-      setState(() => _locationError = error);
-      return;
-    }
-
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _savingLocation = true;
-      _locationError = null;
-    });
-    try {
-      await store.savePrimaryLocation(<String, Object?>{
-        'label': _label.text.trim(),
-        'addressLine1': address1,
-        'addressLine2': _address2.text.trim(),
-        'city': city,
-        'postalCode': _postalCode.text.trim(),
-        'countryCode': country,
-        'latitude': double.parse(latitude!.toStringAsFixed(6)),
-        'longitude': double.parse(longitude!.toStringAsFixed(6)),
-        'isPrimary': true,
-      });
-      if (!mounted) {
-        return;
-      }
-      showAppSnackBar(context, 'Pickup address saved.');
-    } on BusinessApiException catch (error) {
-      if (!mounted) {
-        return;
-      }
-      setState(() => _locationError = error.message);
-    } finally {
-      if (mounted) {
-        setState(() => _savingLocation = false);
-      }
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final AppStore store = AppStoreScope.of(context);
     final bool editable = store.isApiBusiness;
-    final String? dataError = store.profileError ?? store.locationsError;
+    final String? dataError = store.profileError;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark.copyWith(
@@ -271,7 +197,7 @@ class _BusinessDetailsPageState extends State<BusinessDetailsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  const _PageHeader(),
+                  const BusinessPageHeader(title: 'Business details'),
                   Expanded(
                     child: ListView(
                       physics: const ClampingScrollPhysics(),
@@ -283,7 +209,7 @@ class _BusinessDetailsPageState extends State<BusinessDetailsPage> {
                           const BusinessInlineError(
                             message:
                                 'Sign in with a business account to edit your '
-                                'details and pickup address.',
+                                'business details.',
                           ),
                           const SizedBox(height: 12),
                         ],
@@ -302,6 +228,8 @@ class _BusinessDetailsPageState extends State<BusinessDetailsPage> {
                             phone: _phone,
                             vat: _vat,
                             description: _description,
+                            logoUrl: _logoUrl,
+                            coverUrl: _coverUrl,
                             enabled: editable && !_savingProfile,
                             saving: _savingProfile,
                             error: _profileError,
@@ -312,21 +240,7 @@ class _BusinessDetailsPageState extends State<BusinessDetailsPage> {
                             label: 'Loading business details…',
                           ),
                         const SizedBox(height: 16),
-                        if (!store.isApiBusiness || _prefilled)
-                          _LocationSection(
-                            label: _label,
-                            address1: _address1,
-                            address2: _address2,
-                            city: _city,
-                            postalCode: _postalCode,
-                            country: _country,
-                            latitude: _latitude,
-                            longitude: _longitude,
-                            enabled: editable && !_savingLocation,
-                            saving: _savingLocation,
-                            error: _locationError,
-                            onSave: _saveLocation,
-                          ),
+                        const _LocationsShortcut(),
                       ],
                     ),
                   ),
@@ -340,38 +254,6 @@ class _BusinessDetailsPageState extends State<BusinessDetailsPage> {
   }
 }
 
-class _PageHeader extends StatelessWidget {
-  const _PageHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
-      child: SizedBox(
-        height: 44,
-        child: Stack(
-          alignment: Alignment.center,
-          children: <Widget>[
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: AppBackButton(),
-            ),
-            Text(
-              'Business details',
-              style: AppTypography.style(
-                size: 18,
-                weight: FontWeight.w800,
-                letterSpacing: -0.5,
-                color: AppColors.ink,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _ProfileSection extends StatelessWidget {
   const _ProfileSection({
     required this.name,
@@ -379,6 +261,8 @@ class _ProfileSection extends StatelessWidget {
     required this.phone,
     required this.vat,
     required this.description,
+    required this.logoUrl,
+    required this.coverUrl,
     required this.enabled,
     required this.saving,
     required this.error,
@@ -390,6 +274,8 @@ class _ProfileSection extends StatelessWidget {
   final TextEditingController phone;
   final TextEditingController vat;
   final TextEditingController description;
+  final TextEditingController logoUrl;
+  final TextEditingController coverUrl;
   final bool enabled;
   final bool saving;
   final String? error;
@@ -397,17 +283,17 @@ class _ProfileSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _SectionCard(
+    return BusinessFormSection(
       title: 'Business profile',
       subtitle: 'These details appear to customers browsing your offers.',
       children: <Widget>[
-        _LabeledField(
+        BusinessFormField(
           label: 'Business name',
           controller: name,
           enabled: enabled,
         ),
         const SizedBox(height: 11),
-        _LabeledField(
+        BusinessFormField(
           label: 'Contact email',
           controller: email,
           enabled: enabled,
@@ -418,7 +304,7 @@ class _ProfileSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Expanded(
-              child: _LabeledField(
+              child: BusinessFormField(
                 label: 'Phone',
                 controller: phone,
                 enabled: enabled,
@@ -427,7 +313,7 @@ class _ProfileSection extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: _LabeledField(
+              child: BusinessFormField(
                 label: 'VAT number',
                 controller: vat,
                 enabled: enabled,
@@ -436,19 +322,35 @@ class _ProfileSection extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 11),
-        _LabeledField(
+        BusinessFormField(
           label: 'About your business',
           controller: description,
           enabled: enabled,
           minLines: 3,
           maxLines: 5,
         ),
+        const SizedBox(height: 11),
+        BusinessFormField(
+          label: 'Logo URL (optional)',
+          controller: logoUrl,
+          enabled: enabled,
+          keyboardType: TextInputType.url,
+          hint: 'https://example.com/logo.png',
+        ),
+        const SizedBox(height: 11),
+        BusinessFormField(
+          label: 'Cover image URL (optional)',
+          controller: coverUrl,
+          enabled: enabled,
+          keyboardType: TextInputType.url,
+          hint: 'https://example.com/cover.jpg',
+        ),
         if (error != null) ...<Widget>[
           const SizedBox(height: 10),
-          _InlineError(message: error!),
+          BusinessFormError(message: error!),
         ],
         const SizedBox(height: 14),
-        _SaveButton(
+        BusinessFormSaveButton(
           label: 'Save business details',
           enabled: enabled,
           saving: saving,
@@ -459,365 +361,72 @@ class _ProfileSection extends StatelessWidget {
   }
 }
 
-class _LocationSection extends StatelessWidget {
-  const _LocationSection({
-    required this.label,
-    required this.address1,
-    required this.address2,
-    required this.city,
-    required this.postalCode,
-    required this.country,
-    required this.latitude,
-    required this.longitude,
-    required this.enabled,
-    required this.saving,
-    required this.error,
-    required this.onSave,
-  });
-
-  final TextEditingController label;
-  final TextEditingController address1;
-  final TextEditingController address2;
-  final TextEditingController city;
-  final TextEditingController postalCode;
-  final TextEditingController country;
-  final TextEditingController latitude;
-  final TextEditingController longitude;
-  final bool enabled;
-  final bool saving;
-  final String? error;
-  final VoidCallback onSave;
+class _LocationsShortcut extends StatelessWidget {
+  const _LocationsShortcut();
 
   @override
   Widget build(BuildContext context) {
-    return _SectionCard(
-      title: 'Pickup address',
-      subtitle:
-          'Customers collect their orders here, and every published offer '
-          'needs a complete address.',
-      children: <Widget>[
-        _LabeledField(
-          label: 'Location label (optional)',
-          controller: label,
-          enabled: enabled,
-          hint: 'e.g. Main bakery',
-        ),
-        const SizedBox(height: 11),
-        _LabeledField(
-          label: 'Street and number',
-          controller: address1,
-          enabled: enabled,
-          hint: '12 Baker Street',
-        ),
-        const SizedBox(height: 11),
-        _LabeledField(
-          label: 'Apartment, floor (optional)',
-          controller: address2,
-          enabled: enabled,
-        ),
-        const SizedBox(height: 11),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(
-              flex: 3,
-              child: _LabeledField(
-                label: 'City',
-                controller: city,
-                enabled: enabled,
-                hint: 'Bucharest',
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: _LabeledField(
-                label: 'Postal code',
-                controller: postalCode,
-                enabled: enabled,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: _LabeledField(
-                label: 'Country',
-                controller: country,
-                enabled: enabled,
-                textCapitalization: TextCapitalization.characters,
-                hint: 'RO',
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 11),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Expanded(
-              child: _LabeledField(
-                label: 'Latitude',
-                controller: latitude,
-                enabled: enabled,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                  signed: true,
+    return Material(
+      color: AppColors.white,
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () =>
+            Navigator.of(context).pushNamed(AppRoutes.businessLocations),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.divider),
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 33,
+                height: 33,
+                decoration: BoxDecoration(
+                  color: AppColors.sageTint,
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                hint: '44.4268',
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _LabeledField(
-                label: 'Longitude',
-                controller: longitude,
-                enabled: enabled,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                  signed: true,
-                ),
-                hint: '26.1025',
-              ),
-            ),
-          ],
-        ),
-        if (error != null) ...<Widget>[
-          const SizedBox(height: 10),
-          _InlineError(message: error!),
-        ],
-        const SizedBox(height: 14),
-        _SaveButton(
-          label: 'Save pickup address',
-          enabled: enabled,
-          saving: saving,
-          onPressed: onSave,
-        ),
-      ],
-    );
-  }
-}
-
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.title,
-    required this.subtitle,
-    required this.children,
-  });
-
-  final String title;
-  final String subtitle;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 15, 16, 16),
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.divider),
-        boxShadow: const <BoxShadow>[
-          BoxShadow(
-            color: AppColors.cardShadow,
-            blurRadius: 14,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            title,
-            style: AppTypography.style(
-              size: 15,
-              weight: FontWeight.w800,
-              letterSpacing: -0.3,
-              color: AppColors.ink,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            subtitle,
-            style: AppTypography.style(
-              size: 11,
-              height: 1.4,
-              color: AppColors.muted,
-            ),
-          ),
-          const SizedBox(height: 14),
-          ...children,
-        ],
-      ),
-    );
-  }
-}
-
-class _LabeledField extends StatelessWidget {
-  const _LabeledField({
-    required this.label,
-    required this.controller,
-    required this.enabled,
-    this.keyboardType,
-    this.textCapitalization = TextCapitalization.sentences,
-    this.hint,
-    this.minLines,
-    this.maxLines = 1,
-  });
-
-  final String label;
-  final TextEditingController controller;
-  final bool enabled;
-  final TextInputType? keyboardType;
-  final TextCapitalization textCapitalization;
-  final String? hint;
-  final int? minLines;
-  final int? maxLines;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Padding(
-          padding: const EdgeInsets.only(bottom: 5),
-          child: Text(
-            label,
-            style: AppTypography.style(
-              size: 10,
-              weight: FontWeight.w700,
-              color: AppColors.ink,
-            ),
-          ),
-        ),
-        TextField(
-          controller: controller,
-          enabled: enabled,
-          keyboardType: keyboardType,
-          textCapitalization: textCapitalization,
-          minLines: minLines,
-          maxLines: maxLines,
-          style: AppTypography.style(
-            size: 13,
-            weight: FontWeight.w600,
-            color: AppColors.ink,
-          ),
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            fillColor: enabled ? AppColors.white : AppColors.canvas,
-            hintText: hint,
-            hintStyle: AppTypography.style(
-              size: 12.5,
-              weight: FontWeight.w500,
-              color: AppColors.mist,
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-            border: _border(AppColors.divider),
-            enabledBorder: _border(AppColors.divider),
-            disabledBorder: _border(AppColors.divider),
-            focusedBorder: _border(AppColors.forest, width: 1.4),
-          ),
-        ),
-      ],
-    );
-  }
-
-  OutlineInputBorder _border(Color color, {double width = 1}) {
-    return OutlineInputBorder(
-      borderRadius: BorderRadius.circular(11),
-      borderSide: BorderSide(color: color, width: width),
-    );
-  }
-}
-
-class _InlineError extends StatelessWidget {
-  const _InlineError({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppColors.danger.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(11),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          const Icon(
-            Icons.error_outline_rounded,
-            size: 15,
-            color: AppColors.danger,
-          ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              message,
-              style: AppTypography.style(
-                size: 11,
-                height: 1.4,
-                weight: FontWeight.w600,
-                color: AppColors.danger,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SaveButton extends StatelessWidget {
-  const _SaveButton({
-    required this.label,
-    required this.enabled,
-    required this.saving,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool enabled;
-  final bool saving;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 46,
-      child: FilledButton(
-        onPressed: enabled ? onPressed : null,
-        style: FilledButton.styleFrom(
-          backgroundColor: AppColors.forest,
-          foregroundColor: AppColors.white,
-          disabledBackgroundColor: AppColors.divider,
-          disabledForegroundColor: AppColors.muted,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
-          ),
-        ),
-        child: saving
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.white,
-                ),
-              )
-            : Text(
-                label,
-                style: AppTypography.style(
-                  size: 13,
-                  weight: FontWeight.w700,
-                  color: enabled ? AppColors.white : AppColors.muted,
+                child: const Icon(
+                  Icons.location_on_outlined,
+                  size: 18,
+                  color: AppColors.forest,
                 ),
               ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Pickup locations',
+                      style: AppTypography.style(
+                        size: 12.5,
+                        weight: FontWeight.w700,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Add or edit the addresses customers collect from.',
+                      style: AppTypography.style(
+                        size: 10,
+                        height: 1.35,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 19,
+                color: AppColors.muted,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
