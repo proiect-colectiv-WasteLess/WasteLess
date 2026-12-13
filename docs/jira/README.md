@@ -40,6 +40,18 @@ Priority is `Highest` on delivery-critical tasks, `High`/`Medium` on hardening, 
 
 Team-managed projects use **Parent** instead of `Epic Link`; map `Epic Link` to Parent in that case and drop `Epic Name`.
 
+## Troubleshooting: unlinked tasks
+
+Jira Cloud resolves `Epic Link` by epic name, and its lookup can silently miss epics created in the same import. It is not a CSV problem: in the reference import the same value linked `AI-2` but not `AI-1`, and 11 tasks ended up unlinked while all 48 items were created.
+
+If the import reports warnings like `Cannot add value ... to CustomField Epic Link`, use one of these repairs:
+
+- **Bulk edit (no re-import):** filter the affected tasks in Jira (for example `summary ~ "BE-B"`), select them, **Bulk change → Edit issues → Epic Link**, and pick the epic.
+- **CSV update:** import `epic-link-fix.csv` with **Update existing issues** matched on **Summary** and map `Epic Link` as above. It contains exactly the 11 rows (`BE-B1`–`BE-B4`, `BE-C1`–`BE-C6`, `AI-1`).
+- **If names still fail:** replace each `Epic Link` value with the epic **key** (`PROJ-123`) from the imported epic. Keys are unambiguous and the reliable fallback.
+
+To avoid the issue on a fresh import of a large file, import the epics first, then import the tasks in a second pass with epic keys in `Epic Link`.
+
 ## After import
 
 - Groom the `post-mvp` tasks separately; they are not part of MVP delivery.

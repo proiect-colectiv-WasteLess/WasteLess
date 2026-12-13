@@ -1,0 +1,12 @@
+Summary,Epic Link
+BE-B1 - Activate media storage in local and S3 modes,Backend B - Catalog offers and media
+BE-B2 - Add the OTHER category end-to-end,Backend B - Catalog offers and media
+BE-B3 - Harden discovery queries and input validation,Backend B - Catalog offers and media
+BE-B4 - Define image update and clearing semantics,Backend B - Catalog offers and media
+BE-C1 - Formalize the mock payment provider,Backend C - Orders payments (mock) and dashboard
+BE-C2 - Handle failures after external payment authorization,Backend C - Orders payments (mock) and dashboard
+BE-C3 - Verify dashboard periods and timezone boundaries,Backend C - Orders payments (mock) and dashboard
+BE-C4 - Add an end-to-end order lifecycle integration test,Backend C - Orders payments (mock) and dashboard
+BE-C5 - Cover cancel and refund edge cases,Backend C - Orders payments (mock) and dashboard
+BE-C6 - Add a transactional outbox for order events (post-MVP),Backend C - Orders payments (mock) and dashboard
+AI-1 - Containerize the prediction service and publish a runbook,AI - Prediction model and serving
