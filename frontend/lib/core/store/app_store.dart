@@ -746,23 +746,135 @@ class AppStore extends ChangeNotifier {
     return profile;
   }
 
-  Future<BusinessLocation> savePrimaryLocation(
-    Map<String, Object?> payload,
+  Future<BusinessLocation> createLocation(Map<String, Object?> payload) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      throw const BusinessApiException(
+        'Sign in with a business account to add a pickup location.',
+      );
+    }
+    final int generation = _sessionGeneration;
+    final BusinessLocation location = await api.createLocation(payload);
+    if (generation == _sessionGeneration) {
+      if (location.isPrimary) {
+        _demotePrimaryLocations(exceptId: location.id);
+      }
+      _locations.add(location);
+      _locationsError = null;
+      notifyListeners();
+    }
+    return location;
+  }
+
+  Future<BusinessLocation> updateLocation(
+    String id,
+    Map<String, Object?> patch,
   ) async {
     final BusinessApi? api = _businessClient;
     if (api == null) {
       throw const BusinessApiException(
-        'Sign in with a business account to save a pickup address.',
+        'Sign in with a business account to edit a pickup location.',
       );
     }
-    final BusinessLocation location = await api.savePrimaryLocation(payload);
-    _locations = <BusinessLocation>[
-      location,
-      for (final BusinessLocation item in _locations)
-        if (item.id != location.id) item.copyWith(isPrimary: false),
-    ];
-    notifyListeners();
+    final int generation = _sessionGeneration;
+    final BusinessLocation location = await api.updateLocation(id, patch);
+    if (generation == _sessionGeneration) {
+      if (location.isPrimary) {
+        _demotePrimaryLocations(exceptId: location.id);
+      }
+      final int index = _locations.indexWhere(
+        (BusinessLocation item) => item.id == location.id,
+      );
+      if (index == -1) {
+        _locations.add(location);
+      } else {
+        _locations[index] = location;
+      }
+      _locationsError = null;
+      notifyListeners();
+    }
     return location;
+  }
+
+  Future<BusinessLocation> setPrimaryLocation(String id) {
+    return updateLocation(id, <String, Object?>{'isPrimary': true});
+  }
+
+  Future<void> deleteLocation(String id) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      throw const BusinessApiException(
+        'Sign in with a business account to delete a pickup location.',
+      );
+    }
+    final int generation = _sessionGeneration;
+    await api.deleteLocation(id);
+    if (generation != _sessionGeneration) {
+      return;
+    }
+    _locations.removeWhere((BusinessLocation item) => item.id == id);
+    notifyListeners();
+    // The backend promotes another location when the primary one is deleted.
+    await _loadLocations(generation);
+    if (generation == _sessionGeneration) {
+      notifyListeners();
+    }
+  }
+
+  void _demotePrimaryLocations({required String exceptId}) {
+    for (int i = 0; i < _locations.length; i++) {
+      if (_locations[i].id != exceptId && _locations[i].isPrimary) {
+        _locations[i] = _locations[i].copyWith(isPrimary: false);
+      }
+    }
+  }
+
+  /// Updates the personal account details of the signed-in business owner.
+  Future<AuthUser> updateAccount(Map<String, Object?> patch) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      throw const BusinessApiException(
+        'Sign in with a business account to edit your account.',
+      );
+    }
+    final AuthUser user = await api.updateAccount(patch);
+    final AuthSession? session = _session;
+    if (session != null) {
+      _session = AuthSession(
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        expiresIn: session.expiresIn,
+        tokenType: session.tokenType,
+        user: user,
+      );
+      notifyListeners();
+    }
+    return user;
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final BusinessApi? api = _businessClient;
+    if (api == null) {
+      throw const BusinessApiException(
+        'Sign in with a business account to change your password.',
+      );
+    }
+    await api.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+  }
+
+  /// Revokes every refresh token, then clears the local session.
+  Future<void> signOutEverywhere() async {
+    final BusinessApi? api = _businessClient;
+    if (api != null) {
+      await api.signOutEverywhere();
+    }
+    signOut();
   }
 
   // ---------------------------------------------------------------------------

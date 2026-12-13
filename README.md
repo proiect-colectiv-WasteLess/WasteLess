@@ -88,9 +88,12 @@ above `MaterialApp` so it survives logout and role switching.
    window, code, price and a validation action; validating a code confirms the
    pickup and moves the order to the archive. Customer orders placed in the
    other role show up here immediately.
-8. **Business profile and details** — account identity, live offer/order stats,
-   settings shortcuts, logout, and an editor for the business profile and
-   primary pickup address.
+8. **Business profile** — account identity, live offer/order stats, and
+   settings shortcuts for business details, pickup locations, account and
+   security, with logout. Backend-backed editors cover the public business
+   profile (name, contact details, VAT, description, logo and cover URLs),
+   the full pickup-location list (add, edit, promote primary, delete), and the
+   owner’s personal account, password and session sign-out.
 9. **Customer home** — greeting, search, promo banner, categories and the
    closest / almost-gone deals, generated from the demo offers.
    Entered from "I'm hungry"; the footer (Home, Explore, Orders, Profile)
@@ -119,6 +122,17 @@ The app expects the backend at `http://localhost:8080` (Android emulators use
 `--dart-define=API_BASE_URL=https://your-api.example`. Without a backend the
 demo flows still work from seed data; signing in with a business account loads
 that business from the API.
+
+To run the Flutter web build against the local backend, serve it on port 3000:
+
+```bash
+flutter run -d chrome --web-port 3000 \
+  --dart-define=API_BASE_URL=http://localhost:8080
+```
+
+The `dev` profile allows `http://localhost:3000` and `http://127.0.0.1:3000`
+by default; set `CORS_ORIGINS` (comma-separated) to allow other origins in
+Docker or deployed environments. Native builds are not affected by CORS.
 
 ## Quality checks
 

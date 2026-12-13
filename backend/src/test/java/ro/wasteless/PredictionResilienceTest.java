@@ -6,7 +6,12 @@ import static org.assertj.core.api.Assertions.*;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -24,6 +29,23 @@ class PredictionResilienceTest {
   ResilientPredictionAdapter client;
   SimpleMeterRegistry metrics;
   ScoringOffer offer;
+
+  @BeforeAll
+  static void warmUpHttpStack() {
+    // The adapter enforces a 500 ms production budget. On a cold JVM the first request
+    // spends most of it loading the JDK HTTP client, which made the strict request-count
+    // assertions flaky; a refused local connection warms the stack without a server.
+    try {
+      HttpClient.newHttpClient()
+          .send(
+              HttpRequest.newBuilder(URI.create("http://127.0.0.1:1/")).build(),
+              HttpResponse.BodyHandlers.discarding());
+    } catch (IOException ignored) {
+      // Connection refused is expected here.
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
 
   @BeforeEach
   void setup() {

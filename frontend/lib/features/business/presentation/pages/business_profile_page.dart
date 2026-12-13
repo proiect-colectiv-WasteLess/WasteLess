@@ -25,8 +25,13 @@ class _BusinessProfilePageState extends State<BusinessProfilePage> {
     ),
     _ProfileEntry(
       Icons.location_on_outlined,
-      'Pickup location',
-      route: AppRoutes.businessDetails,
+      'Pickup locations',
+      route: AppRoutes.businessLocations,
+    ),
+    _ProfileEntry(
+      Icons.manage_accounts_outlined,
+      'Account & security',
+      route: AppRoutes.businessAccount,
     ),
     _ProfileEntry(Icons.account_balance_wallet_outlined, 'Payout settings'),
     _ProfileEntry(Icons.auto_awesome_outlined, 'AI preferences'),

@@ -147,6 +147,47 @@ void main() {
     expect(find.text('€284.40'), findsOneWidget);
   });
 
+  testWidgets('profile shortcuts open the backend-backed account pages', (
+    WidgetTester tester,
+  ) async {
+    await openBusinessDashboard(tester);
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+
+    final Finder pickup = find.text('Pickup locations');
+    await tester.scrollUntilVisible(
+      pickup,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(pickup);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pickup locations'), findsOneWidget);
+    expect(
+      find.textContaining('Sign in with a business account'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byIcon(Icons.arrow_back_ios_new_rounded));
+    await tester.pumpAndSettle();
+
+    final Finder account = find.text('Account & security');
+    await tester.scrollUntilVisible(
+      account,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(account);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Account & security'), findsOneWidget);
+    expect(
+      find.textContaining('Sign in with a business account'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('AI Insights tab shows predictions and the assistant summary', (
     WidgetTester tester,
   ) async {

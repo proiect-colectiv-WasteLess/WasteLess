@@ -317,7 +317,7 @@ class _CreateOfferPageState extends State<CreateOfferPage> {
       if (!_hasUsableLocation) {
         setState(() {
           _formError =
-              'Add a complete pickup address in Business details before '
+              'Add a complete pickup address in Pickup locations before '
               'publishing an offer.';
         });
         return;
@@ -409,7 +409,7 @@ class _CreateOfferPageState extends State<CreateOfferPage> {
                             onTap: () async {
                               await Navigator.of(
                                 context,
-                              ).pushNamed(AppRoutes.businessDetails);
+                              ).pushNamed(AppRoutes.businessLocations);
                               if (mounted) {
                                 setState(() {});
                               }

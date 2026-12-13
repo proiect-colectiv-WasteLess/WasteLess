@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:frontend/core/auth/auth_session.dart';
 import 'package:frontend/features/business/data/business_api.dart';
 import 'package:frontend/features/business/domain/models/business_offer.dart';
+import 'package:frontend/features/business/domain/models/business_profile.dart';
 
 void main() {
   test('offers list parses the paginated business response', () async {
@@ -125,5 +127,112 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('updating the owner account sends the personal fields', () async {
+    late http.Request captured;
+    final MockClient client = MockClient((http.Request request) async {
+      captured = request;
+      return http.Response.bytes(
+        utf8.encode(
+          jsonEncode(<String, Object?>{
+            'id': '11111111-1111-1111-1111-111111111111',
+            'email': 'owner@example.com',
+            'firstName': 'Ada',
+            'lastName': 'Lovelace',
+            'phone': '+40 700 000 000',
+            'avatarUrl': null,
+            'preferredLocale': null,
+            'status': 'ACTIVE',
+            'emailVerified': true,
+            'roles': <String>['ROLE_BUSINESS'],
+            'locationSharingEnabled': false,
+            'marketingOptIn': false,
+            'memberSince': '2026-01-02T10:00:00Z',
+          }),
+        ),
+        200,
+        headers: <String, String>{
+          'content-type': 'application/json; charset=utf-8',
+        },
+      );
+    });
+
+    final BusinessApi api = BusinessApi(
+      accessToken: 'token-123',
+      client: client,
+    );
+    final AuthUser user = await api.updateAccount(<String, Object?>{
+      'firstName': 'Ada',
+      'lastName': 'Lovelace',
+      'phone': '+40 700 000 000',
+    });
+
+    expect(captured.method, 'PATCH');
+    expect(captured.url.path, '/api/v1/users/me');
+    expect(jsonDecode(captured.body) as Map<String, dynamic>, <String, Object?>{
+      'firstName': 'Ada',
+      'lastName': 'Lovelace',
+      'phone': '+40 700 000 000',
+    });
+    expect(user.fullName, 'Ada Lovelace');
+    expect(user.emailVerified, true);
+    expect(user.isBusiness, true);
+  });
+
+  test('creating a pickup location posts the address payload', () async {
+    late http.Request captured;
+    final MockClient client = MockClient((http.Request request) async {
+      captured = request;
+      return http.Response.bytes(
+        utf8.encode(
+          jsonEncode(<String, Object?>{
+            'id': '22222222-2222-2222-2222-222222222222',
+            'label': 'Main bakery',
+            'addressLine1': '12 Baker Street',
+            'addressLine2': null,
+            'city': 'Bucharest',
+            'postalCode': '010101',
+            'countryCode': 'RO',
+            'latitude': 44.4268,
+            'longitude': 26.1025,
+            'isPrimary': true,
+          }),
+        ),
+        201,
+        headers: <String, String>{
+          'content-type': 'application/json; charset=utf-8',
+        },
+      );
+    });
+
+    final BusinessApi api = BusinessApi(
+      accessToken: 'token-123',
+      client: client,
+    );
+    final BusinessLocation location = await api
+        .createLocation(<String, Object?>{
+          'label': 'Main bakery',
+          'addressLine1': '12 Baker Street',
+          'city': 'Bucharest',
+          'postalCode': '010101',
+          'countryCode': 'RO',
+          'latitude': 44.4268,
+          'longitude': 26.1025,
+        });
+
+    expect(captured.method, 'POST');
+    expect(captured.url.path, '/api/v1/businesses/me/locations');
+    expect(jsonDecode(captured.body) as Map<String, dynamic>, <String, Object?>{
+      'label': 'Main bakery',
+      'addressLine1': '12 Baker Street',
+      'city': 'Bucharest',
+      'postalCode': '010101',
+      'countryCode': 'RO',
+      'latitude': 44.4268,
+      'longitude': 26.1025,
+    });
+    expect(location.isPrimary, true);
+    expect(location.subtitle, '12 Baker Street, Bucharest, RO');
   });
 }
