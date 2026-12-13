@@ -16,9 +16,9 @@
 
 Priority is `Highest` on delivery-critical tasks, `High`/`Medium` on hardening, `Low` on post-MVP work. Labels are `mvp`, `hardening` and `post-mvp`. Payment is mock-only by design; no real gateway is in scope. Assignee is intentionally empty so the team can assign during grooming.
 
-## Import steps (Jira Cloud, company-managed project)
+## Import steps (Jira Cloud)
 
-1. Check the project has the `Task` and `Epic` issue types plus the `Story Points` field. Add the `Component` values from the table above first.
+1. Check the project has the `Task` and `Epic` work types plus the `Story Points` field. Add the `Component` values from the table above first.
 2. **Settings → System → Import and export → External system import → CSV**.
 3. Upload `remaining-work.csv`, delimiter `,`, encoding `UTF-8`.
 4. Map the columns:
@@ -27,30 +27,64 @@ Priority is `Highest` on delivery-critical tasks, `High`/`Medium` on hardening, 
 | --- | --- |
 | Summary | Summary |
 | Description | Description |
-| Issue Type | Issue type |
+| Issue Type | Work type |
 | Priority | Priority |
 | Labels | Labels |
 | Story Points | Story Points |
-| Epic Name | Epic Name (epics only) |
-| Epic Link | Epic Link (tasks only) |
+| Epic Name | Epic name (only on instances that still have the legacy field) |
+| Epic Link | Parent (current Jira) or Epic Link (legacy) |
 | Component | Components |
 | Assignee | Assignee (leave empty) |
 
-5. Import epics and tasks in the same run: Jira links tasks to epics through `Epic Link` matching `Epic Name`.
+5. Keep the epics above their tasks in the file. On current Jira, `Parent` is the field that places a task under an epic; `Epic Link`/`Epic Name` are deprecated and only exist on instances that have not finished the migration.
 
-Team-managed projects use **Parent** instead of `Epic Link`; map `Epic Link` to Parent in that case and drop `Epic Name`.
+Because `Parent` expects the epic key (or issue ID), the reliable pattern is a two-pass import on current Jira: import the seven epics first, then re-import the tasks with a `Parent` column holding the new epic keys. The single-file import works because Jira resolves the legacy `Epic Link` by name, which is exactly where the warnings below come from.
 
 ## Troubleshooting: unlinked tasks
 
-Jira Cloud resolves `Epic Link` by epic name, and its lookup can silently miss epics created in the same import. It is not a CSV problem: in the reference import the same value linked `AI-2` but not `AI-1`, and 11 tasks ended up unlinked while all 48 items were created.
+If the import reports `Cannot add value ... to CustomField Epic Link`, nothing was lost — all 48 items exist, only the epic membership is missing. In the reference import 11 tasks were unlinked even though `AI-1` and `AI-2` had identical values, so this is Jira's name lookup, not the CSV.
 
-If the import reports warnings like `Cannot add value ... to CustomField Epic Link`, use one of these repairs:
+**Use the Parent field, not Epic Link.** Epic Link is deprecated in Jira Cloud and is replaced by Parent in both project types. Bulk edit will never show "Epic Link" on a current team-managed project.
 
-- **Bulk edit (no re-import):** filter the affected tasks in Jira (for example `summary ~ "BE-B"`), select them, **Bulk change → Edit issues → Epic Link**, and pick the epic.
-- **CSV update:** import `epic-link-fix.csv` with **Update existing issues** matched on **Summary** and map `Epic Link` as above. It contains exactly the 11 rows (`BE-B1`–`BE-B4`, `BE-C1`–`BE-C6`, `AI-1`).
-- **If names still fail:** replace each `Epic Link` value with the epic **key** (`PROJ-123`) from the imported epic. Keys are unambiguous and the reliable fallback.
+### Bulk edit
 
-To avoid the issue on a fresh import of a large file, import the epics first, then import the tasks in a second pass with epic keys in `Epic Link`.
+1. Open the project and go to its **Issues** or **Backlog** view. Start bulk change from inside the project; global search can hide the Parent field on team-managed projects.
+2. Filter to base-level items with no parent yet, for example `project = <KEY> AND parent is empty AND summary ~ "BE-B"`.
+3. Select the items, then **Bulk change → Edit work items**.
+4. Look for **Change parent** / **Parent**. If it is not listed, expand the **unavailable options** section at the bottom of the dialog — Parent is parked there when the selection mixes hierarchy levels or includes items that already have a parent.
+5. Pick the epic and confirm.
+
+Repeat for the groups below.
+
+### Backlog drag and drop
+
+Open the **Backlog**, show the **Epics** panel, select the tasks, and drag them onto the target epic. This works in both project types and needs no CSV.
+
+### One-by-one
+
+Open a task and use **Add parent** (or the parent breadcrumb under the title) to pick the epic.
+
+### "Add linked work item" is not parent
+
+That action creates a generic link such as *relates to* or *blocks*. The task will not appear inside the epic, so do not use it for this repair.
+
+### CSV update
+
+- **Team-managed projects:** setting Parent through CSV import is not supported (JRACLOUD-93760), and updating an issue through import can wipe an existing parent (JRACLOUD-81919). Do not re-import to fix links here — use bulk edit or drag and drop.
+- **Company-managed projects:** import a CSV with `Issue Type`, `Issue Key`, `Summary`, `Parent`, parents listed first, `Parent` holding the epic key, and **Update existing issues** matched on **Issue Key**.
+- `epic-link-fix.csv` in this folder is the legacy counterpart: 11 rows with `Summary` + `Epic Link`, matching the failed items below. It only helps on instances that still expose Epic Link.
+
+### Automation alternative
+
+If the UI is locked down, an Automation rule can set Parent for the 11 tasks from a JQL/label trigger, then remove the label.
+
+## Unlinked items in the reference import
+
+| Epic | Tasks |
+| --- | --- |
+| Backend B - Catalog offers and media | BE-B1, BE-B2, BE-B3, BE-B4 |
+| Backend C - Orders payments (mock) and dashboard | BE-C1, BE-C2, BE-C3, BE-C4, BE-C5, BE-C6 |
+| AI - Prediction model and serving | AI-1 |
 
 ## After import
 
