@@ -209,9 +209,7 @@ void main() {
       },
       client: MockClient((http.Request request) async {
         calls++;
-        return _json(<String, Object?>{
-          'detail': 'Only 2 bags are left.',
-        }, 409);
+        return _json(<String, Object?>{'detail': 'Only 2 bags are left.'}, 409);
       }),
     );
 
