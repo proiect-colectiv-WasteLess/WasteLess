@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_cover_image.dart';
 import '../../domain/models/business_offer.dart';
 
 /// What the user chose in the offer details sheet.
@@ -23,12 +24,14 @@ Future<OfferDetailsAction?> showOfferDetails(
 
 Future<BusinessOffer?> showEditOfferDialog(
   BuildContext context,
-  BusinessOffer offer,
-) {
+  BusinessOffer offer, {
+  bool allowStockEdit = true,
+}) {
   return showDialog<BusinessOffer>(
     context: context,
     barrierColor: AppColors.forestDeep.withValues(alpha: 0.45),
-    builder: (BuildContext context) => _EditOfferDialog(offer: offer),
+    builder: (BuildContext context) =>
+        _EditOfferDialog(offer: offer, allowStockEdit: allowStockEdit),
   );
 }
 
@@ -130,7 +133,7 @@ class _OfferDetailsSheet extends StatelessWidget {
           Center(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(20),
-              child: Image.asset(
+              child: AppCoverImage(
                 offer.imageAsset,
                 width: 88,
                 height: 88,
@@ -327,9 +330,10 @@ class _DetailRow extends StatelessWidget {
 }
 
 class _EditOfferDialog extends StatefulWidget {
-  const _EditOfferDialog({required this.offer});
+  const _EditOfferDialog({required this.offer, required this.allowStockEdit});
 
   final BusinessOffer offer;
+  final bool allowStockEdit;
 
   @override
   State<_EditOfferDialog> createState() => _EditOfferDialogState();
@@ -363,18 +367,22 @@ class _EditOfferDialogState extends State<_EditOfferDialog> {
 
   void _save() {
     final String title = _titleController.text.trim();
-    final int? available = int.tryParse(_availableController.text.trim());
+    final int? parsedAvailable = int.tryParse(_availableController.text.trim());
     final double? price = double.tryParse(
       _priceController.text.trim().replaceAll(',', '.'),
     );
+    final bool stockValid =
+        !widget.allowStockEdit ||
+        (parsedAvailable != null && parsedAvailable >= 0);
+    final int available = widget.allowStockEdit
+        ? (parsedAvailable ?? 0)
+        : widget.offer.available;
 
-    if (title.isEmpty ||
-        available == null ||
-        available < 0 ||
-        price == null ||
-        price <= 0) {
+    if (title.isEmpty || !stockValid || price == null || price <= 0) {
       setState(
-        () => _error = 'Add a name, stock count and a price above zero.',
+        () => _error = widget.allowStockEdit
+            ? 'Add a name, stock count and a price above zero.'
+            : 'Add a name and a price above zero.',
       );
       return;
     }
@@ -424,30 +432,41 @@ class _EditOfferDialogState extends State<_EditOfferDialog> {
               textInputAction: TextInputAction.next,
             ),
             const SizedBox(height: 12),
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: _DialogField(
-                    label: 'Items left',
-                    controller: _availableController,
-                    keyboardType: TextInputType.number,
-                    textInputAction: TextInputAction.next,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _DialogField(
-                    label: 'Price (€)',
-                    controller: _priceController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+            if (widget.allowStockEdit)
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: _DialogField(
+                      label: 'Items left',
+                      controller: _availableController,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.next,
                     ),
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _save(),
                   ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _DialogField(
+                      label: 'Price (€)',
+                      controller: _priceController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _save(),
+                    ),
+                  ),
+                ],
+              )
+            else
+              _DialogField(
+                label: 'Price (€)',
+                controller: _priceController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
-              ],
-            ),
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _save(),
+              ),
             if (_error != null) ...<Widget>[
               const SizedBox(height: 10),
               Text(

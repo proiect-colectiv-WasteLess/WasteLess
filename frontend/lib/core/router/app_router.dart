@@ -1,7 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../../features/auth/presentation/pages/login_page.dart';
+import '../../features/auth/presentation/pages/register_page.dart';
 import '../../features/business/domain/models/business_order.dart';
+import '../../features/business/domain/models/business_profile.dart';
 import '../../features/business/domain/models/offer_draft.dart';
+import '../../features/business/presentation/pages/business_account_page.dart';
+import '../../features/business/presentation/pages/business_details_page.dart';
+import '../../features/business/presentation/pages/business_location_form_page.dart';
+import '../../features/business/presentation/pages/business_locations_page.dart';
 import '../../features/business/presentation/pages/business_shell_page.dart';
 import '../../features/business/presentation/pages/create_offer_page.dart';
 import '../../features/customer/domain/models/deal.dart';
@@ -26,6 +33,20 @@ abstract final class AppRouter {
           ),
           settings,
         );
+      case AppRoutes.businessDetails:
+        return _page(const BusinessDetailsPage(), settings);
+      case AppRoutes.businessLocations:
+        return _page(const BusinessLocationsPage(), settings);
+      case AppRoutes.businessLocationForm:
+        final Object? location = settings.arguments;
+        return _page(
+          BusinessLocationFormPage(
+            location: location is BusinessLocation ? location : null,
+          ),
+          settings,
+        );
+      case AppRoutes.businessAccount:
+        return _page(const BusinessAccountPage(), settings);
       case AppRoutes.businessDashboard:
         return _page(const BusinessShellPage(), settings);
       case AppRoutes.customerHome:
@@ -54,6 +75,10 @@ abstract final class AppRouter {
         return _page(SuccessPage(order: order), settings);
       case AppRoutes.customerNotifications:
         return _page(const NotificationsPage(), settings);
+      case AppRoutes.register:
+        return _page(const RegisterPage(), settings);
+      case AppRoutes.login:
+        return _page(const LoginPage(), settings);
       case AppRoutes.roleSelection:
         return _page(const RoleSelectionPage(), settings);
       case AppRoutes.welcome:

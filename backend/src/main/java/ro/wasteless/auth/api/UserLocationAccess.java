@@ -11,13 +11,10 @@ import ro.wasteless.common.security.CurrentUser;
 /** Discovery may obtain only the authenticated customer's consented location. */
 @Service
 public class UserLocationAccess {
-  private final UserRepository users;
   private final UserLocationRepository locations;
   private final CurrentUser current;
 
-  public UserLocationAccess(
-      UserRepository users, UserLocationRepository locations, CurrentUser current) {
-    this.users = users;
+  public UserLocationAccess(UserLocationRepository locations, CurrentUser current) {
     this.locations = locations;
     this.current = current;
   }
@@ -26,11 +23,7 @@ public class UserLocationAccess {
   @PreAuthorize("hasRole('CLIENT')")
   public Optional<Coordinates> currentLocation() {
     var id = current.id();
-    return users
-        .findById(id)
-        .filter(u -> u.locationSharingEnabled && u.deletedAt == null)
-        .flatMap(u -> locations.findById(id))
-        .map(l -> new Coordinates(l.latitude, l.longitude));
+    return locations.findConsentedByUserId(id).map(l -> new Coordinates(l.latitude, l.longitude));
   }
 
   public record Coordinates(BigDecimal latitude, BigDecimal longitude) {}

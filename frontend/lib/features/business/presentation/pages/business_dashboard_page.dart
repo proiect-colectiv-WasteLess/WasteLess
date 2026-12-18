@@ -7,7 +7,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_snack_bar.dart';
+import '../../data/business_api.dart';
+import '../../domain/models/business_dashboard_summary.dart';
 import '../../domain/models/business_offer.dart';
+import '../widgets/business_async_state.dart';
 import '../widgets/business_header.dart';
 import '../widgets/create_offer_button.dart';
 import '../widgets/offer_card.dart';
@@ -24,6 +27,16 @@ class BusinessDashboardPage extends StatefulWidget {
 }
 
 class _BusinessDashboardPageState extends State<BusinessDashboardPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        AppStoreScope.read(context).ensureBusinessDataLoaded();
+      }
+    });
+  }
+
   void _createOffer() {
     Navigator.of(context).pushNamed(AppRoutes.createOffer);
   }
@@ -49,13 +62,28 @@ class _BusinessDashboardPageState extends State<BusinessDashboardPage> {
   }
 
   Future<void> _editOffer(BusinessOffer offer) async {
-    final BusinessOffer? updated = await showEditOfferDialog(context, offer);
+    final AppStore store = AppStoreScope.read(context);
+    final BusinessOffer? updated = await showEditOfferDialog(
+      context,
+      offer,
+      allowStockEdit: !store.isApiBusiness,
+    );
     if (!mounted || updated == null) {
       return;
     }
 
-    AppStoreScope.read(context).updateOffer(updated);
-    showAppSnackBar(context, '“${updated.title}” updated.');
+    try {
+      await AppStoreScope.read(context).updateOffer(updated);
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, '“${updated.title}” updated.');
+    } on BusinessApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, error.message);
+    }
   }
 
   Future<void> _deleteOffer(BusinessOffer offer) async {
@@ -64,24 +92,51 @@ class _BusinessDashboardPageState extends State<BusinessDashboardPage> {
       return;
     }
 
-    AppStoreScope.read(context).deleteOffer(offer.id);
-    showAppSnackBar(context, '“${offer.title}” deleted.');
+    try {
+      await AppStoreScope.read(context).deleteOffer(offer.id);
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, '“${offer.title}” deleted.');
+    } on BusinessApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, error.message);
+    }
   }
 
-  void _togglePause(BusinessOffer offer) {
-    AppStoreScope.read(context).toggleOfferPaused(offer.id);
-    showAppSnackBar(
-      context,
-      offer.isPaused
-          ? '“${offer.title}” is live again.'
-          : '“${offer.title}” paused.',
-    );
+  Future<void> _togglePause(BusinessOffer offer) async {
+    try {
+      await AppStoreScope.read(context).toggleOfferPaused(offer.id);
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(
+        context,
+        offer.isPaused
+            ? '“${offer.title}” is live again.'
+            : '“${offer.title}” paused.',
+      );
+    } on BusinessApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      showAppSnackBar(context, error.message);
+    }
   }
+
+  Future<void> _refresh() =>
+      AppStoreScope.read(context).loadBusinessData(force: true);
 
   @override
   Widget build(BuildContext context) {
     final AppStore store = AppStoreScope.of(context);
     final List<BusinessOffer> offers = store.offers;
+    final BusinessDashboardSummary? dashboard = store.businessDashboard;
+    final String? error = store.offersError ?? store.dashboardError;
+    final bool loading =
+        store.businessLoading && dashboard == null && offers.isEmpty;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark.copyWith(
@@ -97,51 +152,108 @@ class _BusinessDashboardPageState extends State<BusinessDashboardPage> {
             constraints: const BoxConstraints(
               maxWidth: AppSpacing.contentMaxWidth,
             ),
-            child: ListView(
-              physics: const ClampingScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.pageGutter,
-                8,
-                AppSpacing.pageGutter,
-                28,
-              ),
-              children: <Widget>[
-                BusinessHeader(onNotificationsPressed: _openNotifications),
-                const SizedBox(height: 20),
-                const RevenueCard(),
-                const SizedBox(height: 14),
-                _StatsGrid(activeOffers: store.activeOffers.length),
-                const SizedBox(height: 18),
-                CreateOfferButton(onPressed: _createOffer),
-                const SizedBox(height: 26),
-                _OffersHeader(count: offers.length),
-                const SizedBox(height: 12),
-                if (offers.isEmpty)
-                  const _EmptyOffers()
-                else
-                  for (final BusinessOffer offer in offers) ...<Widget>[
-                    OfferCard(
-                      offer: offer,
-                      onView: () => _viewOffer(offer),
-                      onEdit: () => _editOffer(offer),
-                      onTogglePause: () => _togglePause(offer),
-                      onDelete: () => _deleteOffer(offer),
+            child: RefreshIndicator(
+              color: AppColors.forest,
+              onRefresh: _refresh,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.pageGutter,
+                  8,
+                  AppSpacing.pageGutter,
+                  28,
+                ),
+                children: <Widget>[
+                  BusinessHeader(
+                    businessName: store.businessDisplayName,
+                    initials: store.businessInitials,
+                    onNotificationsPressed: _openNotifications,
+                  ),
+                  const SizedBox(height: 20),
+                  if (loading)
+                    const BusinessLoadingState(label: 'Loading your dashboard…')
+                  else ...<Widget>[
+                    RevenueCard(
+                      revenueLabel:
+                          dashboard?.revenueLabel ??
+                          (store.isApiBusiness ? '€0.00' : '€284.40'),
+                      caption: _revenueCaption(dashboard, store.isApiBusiness),
+                      trendLabel: store.isApiBusiness ? null : '18%',
+                      showChart: !store.isApiBusiness,
+                    ),
+                    const SizedBox(height: 14),
+                    _StatsGrid(
+                      activeOffers:
+                          dashboard?.activeOffers ?? store.activeOffers.length,
+                      productsSold: dashboard?.productsSold,
+                      wasteAvoided: dashboard?.wasteAvoidedLabel,
+                      commission: dashboard?.commissionLabel,
+                      isLive: store.isApiBusiness,
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  CreateOfferButton(onPressed: _createOffer),
+                  const SizedBox(height: 26),
+                  _OffersHeader(count: offers.length),
+                  const SizedBox(height: 12),
+                  if (error != null) ...<Widget>[
+                    BusinessErrorCard(
+                      message: error,
+                      onRetry: _refresh,
+                      compact: true,
                     ),
                     const SizedBox(height: 12),
                   ],
-              ],
+                  if (loading)
+                    const BusinessLoadingState(label: 'Loading your offers…')
+                  else if (offers.isEmpty)
+                    const _EmptyOffers()
+                  else
+                    for (final BusinessOffer offer in offers) ...<Widget>[
+                      OfferCard(
+                        offer: offer,
+                        onView: () => _viewOffer(offer),
+                        onEdit: () => _editOffer(offer),
+                        onTogglePause: () => _togglePause(offer),
+                        onDelete: () => _deleteOffer(offer),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                ],
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  String _revenueCaption(BusinessDashboardSummary? dashboard, bool isLive) {
+    if (!isLive) {
+      return 'Paid out from 24 rescues this week';
+    }
+    final int sold = dashboard?.productsSold ?? 0;
+    if (sold == 0) {
+      return 'No completed sales yet today';
+    }
+    return 'Paid out from $sold ${sold == 1 ? 'rescue' : 'rescues'} today';
+  }
 }
 
 class _StatsGrid extends StatelessWidget {
-  const _StatsGrid({required this.activeOffers});
+  const _StatsGrid({
+    required this.activeOffers,
+    this.productsSold,
+    this.wasteAvoided,
+    this.commission,
+    this.isLive = false,
+  });
 
   final int activeOffers;
+  final int? productsSold;
+  final String? wasteAvoided;
+  final String? commission;
+  final bool isLive;
 
   @override
   Widget build(BuildContext context) {
@@ -149,20 +261,20 @@ class _StatsGrid extends StatelessWidget {
       children: <Widget>[
         Row(
           children: <Widget>[
-            const Expanded(
+            Expanded(
               child: StatTile(
                 icon: Icons.shopping_bag_outlined,
-                value: '42',
+                value: isLive ? '${productsSold ?? 0}' : '42',
                 label: 'Products sold',
                 iconBackground: AppColors.sageTint,
                 iconColor: AppColors.forest,
               ),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: StatTile(
                 icon: Icons.eco_outlined,
-                value: '18.6kg',
+                value: isLive ? (wasteAvoided ?? '0.0kg') : '18.6kg',
                 label: 'Waste avoided',
                 iconBackground: AppColors.glowTint,
                 iconColor: AppColors.forest,
@@ -183,10 +295,10 @@ class _StatsGrid extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: StatTile(
                 icon: Icons.euro_rounded,
-                value: '€31.60',
+                value: isLive ? (commission ?? '€0.00') : '€31.60',
                 label: 'Commission',
                 iconBackground: AppColors.infoTint,
                 iconColor: AppColors.info,

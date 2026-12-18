@@ -36,7 +36,9 @@ class CatalogHttpTest {
   void businessRoleIsRequiredBeforeServiceRuns() throws Exception {
     try (var context = new AnnotationConfigApplicationContext(SecurityTestConfig.class)) {
       var controller = context.getBean(BusinessOfferController.class);
-      var service = context.getBean(BusinessOfferService.class);
+      BusinessOfferService service =
+          org.springframework.test.util.AopTestUtils.getUltimateTargetObject(
+              context.getBean(BusinessOfferService.class));
       try (var ignored = TestFoundation.asUser(UUID.randomUUID(), "CLIENT")) {
         assertThatThrownBy(() -> controller.get(UUID.randomUUID()))
             .isInstanceOf(AccessDeniedException.class);

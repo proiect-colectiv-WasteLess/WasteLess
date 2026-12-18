@@ -35,16 +35,31 @@ public class OfferRules {
       fail(e.getPropertyPath().toString(), e.getMessage());
     }
     validateValues(r, clock.instant());
-    var category =
-        categories.findByIsActiveTrueOrderBySortOrderAscSlugAsc().stream()
+    var activeCategories = categories.findByIsActiveTrueOrderBySortOrderAscSlugAsc();
+    var exactCategory =
+        activeCategories.stream()
             .filter(
                 c ->
-                    c.getSlug().equals(r.category())
+                    OfferCategory.canonicalSlug(c.getSlug())
+                            .equals(OfferCategory.canonicalSlug(r.category()))
                         || OfferCategory.frontendName(c.getSlug()).equals(r.category())
-                        || c.getId().toString().equals(r.category())
-                        || c.getDisplayName().equalsIgnoreCase(r.category()))
-            .findFirst()
-            .orElseThrow(() -> new CatalogValidationException("category", "Unknown category"));
+                        || c.getId().toString().equals(r.category()))
+            .findFirst();
+    var category =
+        exactCategory.orElseGet(
+            () -> {
+              var byLabel =
+                  activeCategories.stream()
+                      .filter(c -> c.getDisplayName().equalsIgnoreCase(r.category()))
+                      .toList();
+              if (byLabel.size() != 1)
+                throw new CatalogValidationException(
+                    "category",
+                    byLabel.isEmpty()
+                        ? "Unknown category"
+                        : "Ambiguous category label; use its slug or UUID");
+              return byLabel.getFirst();
+            });
     var location =
         r.locationId() == null
             ? locations.findByBusinessIdAndIsPrimaryTrue(businessId)
@@ -52,8 +67,10 @@ public class OfferRules {
     var l =
         location.orElseThrow(
             () ->
-                new CatalogValidationException(
-                    "locationId", "A pickup location owned by this business is required"));
+                r.locationId() != null
+                    ? ro.wasteless.business.api.BusinessAccess.notFound()
+                    : new CatalogValidationException(
+                        "locationId", "A pickup location owned by this business is required"));
     if (l.addressLine1.isBlank() || l.city.isBlank() || "ZZ".equals(l.countryCode))
       fail("locationId", "Complete the pickup address before publishing");
     o.businessId = businessId;

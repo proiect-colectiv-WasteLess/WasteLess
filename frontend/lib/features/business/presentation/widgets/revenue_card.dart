@@ -3,9 +3,22 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 
-/// Dark summary card with today's revenue and a compact weekly chart.
+/// Dark summary card with revenue and an optional weekly chart.
 class RevenueCard extends StatelessWidget {
-  const RevenueCard({super.key});
+  const RevenueCard({
+    super.key,
+    this.title = "TODAY'S REVENUE",
+    this.revenueLabel = '€284.40',
+    this.caption = 'Paid out from 24 rescues this week',
+    this.trendLabel = '18%',
+    this.showChart = true,
+  });
+
+  final String title;
+  final String revenueLabel;
+  final String caption;
+  final String? trendLabel;
+  final bool showChart;
 
   static const List<double> _barFractions = <double>[
     0.42,
@@ -51,7 +64,7 @@ class RevenueCard extends StatelessWidget {
           Row(
             children: <Widget>[
               Text(
-                "TODAY'S REVENUE",
+                title,
                 style: AppTypography.style(
                   size: 10,
                   weight: FontWeight.w700,
@@ -60,37 +73,38 @@ class RevenueCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.fromLTRB(7, 4, 9, 4),
-                decoration: BoxDecoration(
-                  color: AppColors.white.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    const Icon(
-                      Icons.arrow_upward_rounded,
-                      size: 11,
-                      color: AppColors.amber,
-                    ),
-                    const SizedBox(width: 2),
-                    Text(
-                      '18%',
-                      style: AppTypography.style(
-                        size: 10.5,
-                        weight: FontWeight.w700,
-                        color: AppColors.amberSoft,
+              if (trendLabel != null)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(7, 4, 9, 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.white.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const Icon(
+                        Icons.arrow_upward_rounded,
+                        size: 11,
+                        color: AppColors.amber,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 2),
+                      Text(
+                        trendLabel!,
+                        style: AppTypography.style(
+                          size: 10.5,
+                          weight: FontWeight.w700,
+                          color: AppColors.amberSoft,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
           const SizedBox(height: 10),
           Text(
-            '€284.40',
+            revenueLabel,
             style: AppTypography.style(
               size: 34,
               weight: FontWeight.w800,
@@ -101,18 +115,20 @@ class RevenueCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Paid out from 24 rescues this week',
+            caption,
             style: AppTypography.style(
               size: 11.5,
               weight: FontWeight.w500,
               color: AppColors.mist,
             ),
           ),
-          const SizedBox(height: 18),
-          const _RevenueChart(
-            barFractions: _barFractions,
-            dayLabels: _dayLabels,
-          ),
+          if (showChart) ...<Widget>[
+            const SizedBox(height: 18),
+            const _RevenueChart(
+              barFractions: _barFractions,
+              dayLabels: _dayLabels,
+            ),
+          ],
         ],
       ),
     );

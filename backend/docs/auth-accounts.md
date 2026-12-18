@@ -2,6 +2,15 @@
 
 Branch: `luca/auth-account-tickets`, based on `main` at `56b5709`.
 
+Follow-up: `luca/complete-open-tickets`, based on integrated A+B `main` at `c61f890`.
+`AuthenticatedCatalogIT` now verifies real registration retries, business provisioning,
+consented-location discovery and cross-business offer/location denial using actual JWTs.
+Business access, location, offer and prediction services enforce BUSINESS independently of
+their HTTP adapters. Explicit foreign or unknown pickup location IDs return the same 404.
+Location writes/removal require CLIENT; own profile and account deletion remain available
+to both account types. Discovery reads fallback coordinates through `UserLocationAccess`,
+which returns only the current active CLIENT's consented location.
+
 ## Running and verification
 
 Use Java 21 and Docker. From `backend`, run `./mvnw verify` (Windows: `mvnw.cmd verify`). The existing PostGIS Testcontainers foundation runs the identity mappings against the unmodified Flyway schema; MockMvc tests exercise the real security filter chain and database. `AccountIT` covers registration, sessions, replay/concurrency, recovery, profiles, consent, admin controls and deletion. `AuthPolicyTest` covers rate budgets and ownership denial. Production requires the three role rows from P15, a random `JWT_SECRET` of at least 32 UTF-8 bytes, explicit `CORS_ORIGINS`, and SMTP configuration.
@@ -65,16 +74,16 @@ Events are published **after the account transaction commits**. A consumer writi
 |---|---|
 | WAS-15 | Filter chain, JWT validation, method security, PasswordEncoder and AuthenticationManager implemented. |
 | WAS-16 | Identity/token/location entities and repositories map existing P10 tables; auditing uses the shared Clock and users have optimistic versions. No migrations modified. |
-| WAS-17 | Registration and one committed business event tested. **B4 must consume `UserRegisteredEvent(userId,occurredAt,businessName,latitude,longitude)` and provision the business profile.** The old two-argument event constructor is retained. |
+| WAS-17 | Registration, after-commit B4 provisioning and normalized-email retry tested together: one business and one initial location. A duplicate registration returns 409 and does not create another profile. The old two-argument event constructor is retained. |
 | WAS-18 | Login, JWT, rotating hashed refresh tokens, lockout and replay/concurrency tests implemented. |
 | WAS-19 | Session lifecycle and owner-only session metadata/revocation implemented. P18 may use repository expiry cleanup methods. Keep expired ancestors until their replacement descendants expire to preserve replay-family history. |
 | WAS-20 | Reset/change/verification implemented and tested, with a production SMTP adapter. |
 | WAS-21 | Self-profile GET/PATCH implemented and tested. |
-| WAS-22 | Consent, storage, withdrawal and own-location access API implemented. **B10 must call UserLocationAccess when discovery coordinates are omitted.** |
+| WAS-22 | Consent, storage, withdrawal and B10 fallback via UserLocationAccess are integrated. Real-JWT tests show no storage without consent, no use of another client's coordinates, no business fallback, immediate removal on withdrawal, and public discovery with explicit coordinates. |
 | WAS-23 | Per-IP/account throttles, generic credential errors, lockout, explicit CORS and tests implemented. |
 | WAS-24 | MockMvc integration tests extend the existing P19 PostGIS foundation and run in the existing CI verify phase. |
-| WAS-25 | Role boundaries, 404 ownership guard and denial tests implemented. **Real cross-business offer/location/order/dashboard tests need B/C feature handlers merged into the integration baseline. Main currently contains no such handlers.** |
+| WAS-25 | HTTP and service role checks plus real-JWT cross-business offer/location read, mutation, prediction and pickup-location attachment denial are tested. **Cross-customer order read/cancel and cross-business order/dashboard tests still require C's handlers: main contains only order package-info.java. Keep this ticket open until those handlers are integrated and verified.** |
 | WAS-26 | Admin filters/pagination/status/roles, immediate suspension, last-admin protection and audit tests implemented. |
-| WAS-27 | Password-confirmed idempotent soft deletion, session revocation, one deletion event and preservation of order/payment references tested. **P18 must consume AccountDeletionRequestedEvent for retained-data anonymization.** |
+| WAS-27 | Password-confirmed idempotent soft deletion, session revocation, one deletion event, rejection of subsequent login/order requests and preservation of order/payment references tested. P18 remains responsible for consuming AccountDeletionRequestedEvent for retained-data anonymization. |
 
 Production reference roles must be installed by the platform seed process; demo users must remain dev-only. An administrator must be provisioned through the team's secure bootstrap process, never through public registration. No frontend pages, teammate migrations, default branch or deployment are changed by this branch.

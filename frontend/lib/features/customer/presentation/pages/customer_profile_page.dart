@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/auth/auth_session.dart';
 import '../../../../core/auth/logout.dart';
 import '../../../../core/store/app_store.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -33,6 +34,7 @@ class CustomerProfilePage extends StatelessWidget {
               const CustomerPageHeader(title: 'Profile'),
               const SizedBox(height: 14),
               _ProfileHead(
+                user: AppStoreScope.of(context).currentUser,
                 onEdit: () =>
                     showAppSnackBar(context, 'Profile editing is coming soon.'),
               ),
@@ -78,9 +80,10 @@ class _MenuItem {
 }
 
 class _ProfileHead extends StatelessWidget {
-  const _ProfileHead({required this.onEdit});
+  const _ProfileHead({required this.onEdit, this.user});
 
   final VoidCallback onEdit;
+  final AuthUser? user;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +98,7 @@ class _ProfileHead extends StatelessWidget {
             borderRadius: BorderRadius.circular(21),
           ),
           child: Text(
-            'NM',
+            user?.initials ?? 'NM',
             style: AppTypography.style(
               size: 19,
               weight: FontWeight.w800,
@@ -109,7 +112,7 @@ class _ProfileHead extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                AppStore.customerName,
+                user?.fullName ?? AppStore.customerName,
                 style: AppTypography.style(
                   size: 18,
                   weight: FontWeight.w800,
@@ -119,7 +122,7 @@ class _ProfileHead extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                AppStore.customerEmail,
+                user?.email ?? AppStore.customerEmail,
                 style: AppTypography.style(size: 11.5, color: AppColors.muted),
               ),
             ],

@@ -1,0 +1,172 @@
+[
+  {
+    "expectedLeftoverUnits": 0.6165132622785584,
+    "offer": {
+      "category": "bakery",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "offerId": "00000000-0000-0000-0000-000000000001",
+      "originalPrice": 12,
+      "pickupEnd": "2026-12-04T19:00:00Z",
+      "pickupStart": "2026-12-04T17:00:00Z",
+      "price": 4,
+      "quantityAvailable": 10,
+      "quantityTotal": 10,
+      "scoredAt": "2026-12-04T12:00:00Z"
+    },
+    "riskLevel": "LOW",
+    "unsoldProbability": 0.22503114958357925
+  },
+  {
+    "expectedLeftoverUnits": 0.8791858842416563,
+    "offer": {
+      "category": "meals",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "offerId": "00000000-0000-0000-0000-000000000002",
+      "originalPrice": 12,
+      "pickupEnd": "2026-12-04T19:00:00Z",
+      "pickupStart": "2026-12-04T17:00:00Z",
+      "price": 4,
+      "quantityAvailable": 15,
+      "quantityTotal": 15,
+      "scoredAt": "2026-12-04T12:00:00Z"
+    },
+    "riskLevel": "LOW",
+    "unsoldProbability": 0.2101939309297169
+  },
+  {
+    "expectedLeftoverUnits": 1.3146589258629395,
+    "offer": {
+      "category": "groceries",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "offerId": "00000000-0000-0000-0000-000000000003",
+      "originalPrice": 12,
+      "pickupEnd": "2026-12-04T19:00:00Z",
+      "pickupStart": "2026-12-04T17:00:00Z",
+      "price": 4,
+      "quantityAvailable": 8,
+      "quantityTotal": 10,
+      "scoredAt": "2026-12-04T12:00:00Z"
+    },
+    "riskLevel": "MEDIUM",
+    "unsoldProbability": 0.4127647714604236
+  },
+  {
+    "expectedLeftoverUnits": 0.3286647314657349,
+    "offer": {
+      "category": "desserts",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "offerId": "00000000-0000-0000-0000-000000000004",
+      "originalPrice": 12,
+      "pickupEnd": "2026-12-04T19:00:00Z",
+      "pickupStart": "2026-12-04T17:00:00Z",
+      "price": 4,
+      "quantityAvailable": 2,
+      "quantityTotal": 10,
+      "scoredAt": "2026-12-04T12:00:00Z"
+    },
+    "riskLevel": "MEDIUM",
+    "unsoldProbability": 0.4127647714604236
+  },
+  {
+    "expectedLeftoverUnits": 1.9719883887944092,
+    "offer": {
+      "category": "fruit-and-veg",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "offerId": "00000000-0000-0000-0000-000000000005",
+      "originalPrice": 12,
+      "pickupEnd": "2026-12-04T19:00:00Z",
+      "pickupStart": "2026-12-04T17:00:00Z",
+      "price": 4,
+      "quantityAvailable": 12,
+      "quantityTotal": 12,
+      "scoredAt": "2026-12-04T12:00:00Z"
+    },
+    "riskLevel": "MEDIUM",
+    "unsoldProbability": 0.4127647714604236
+  },
+  {
+    "expectedLeftoverUnits": 1.6433236573286745,
+    "offer": {
+      "category": "drinks",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "offerId": "00000000-0000-0000-0000-000000000006",
+      "originalPrice": 12,
+      "pickupEnd": "2026-12-04T19:00:00Z",
+      "pickupStart": "2026-12-04T17:00:00Z",
+      "price": 4,
+      "quantityAvailable": 10,
+      "quantityTotal": 10,
+      "scoredAt": "2026-12-04T12:00:00Z"
+    },
+    "riskLevel": "MEDIUM",
+    "unsoldProbability": 0.4127647714604236
+  },
+  {
+    "expectedLeftoverUnits": 1.150326560130072,
+    "offer": {
+      "category": "other",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "offerId": "00000000-0000-0000-0000-000000000007",
+      "originalPrice": 12,
+      "pickupEnd": "2026-12-04T19:00:00Z",
+      "pickupStart": "2026-12-04T17:00:00Z",
+      "price": 4,
+      "quantityAvailable": 7,
+      "quantityTotal": 10,
+      "scoredAt": "2026-12-04T12:00:00Z"
+    },
+    "riskLevel": "MEDIUM",
+    "unsoldProbability": 0.4127647714604236
+  },
+  {
+    "expectedLeftoverUnits": 0.0,
+    "offer": {
+      "category": "bakery",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "offerId": "00000000-0000-0000-0000-000000000008",
+      "originalPrice": 12,
+      "pickupEnd": "2026-12-04T19:00:00Z",
+      "pickupStart": "2026-12-04T17:00:00Z",
+      "price": 4,
+      "quantityAvailable": 0,
+      "quantityTotal": 10,
+      "scoredAt": "2026-12-04T12:00:00Z"
+    },
+    "riskLevel": "LOW",
+    "unsoldProbability": 0.0
+  },
+  {
+    "expectedLeftoverUnits": 9,
+    "offer": {
+      "category": "bakery",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "offerId": "00000000-0000-0000-0000-000000000009",
+      "originalPrice": 12,
+      "pickupEnd": "2026-12-04T19:00:00Z",
+      "pickupStart": "2026-12-04T17:00:00Z",
+      "price": 4,
+      "quantityAvailable": 9,
+      "quantityTotal": 10,
+      "scoredAt": "2026-12-04T20:00:00Z"
+    },
+    "riskLevel": "HIGH",
+    "unsoldProbability": 1.0
+  },
+  {
+    "expectedLeftoverUnits": 0,
+    "offer": {
+      "category": "meals",
+      "createdAt": "2026-12-04T10:00:00Z",
+      "offerId": "00000000-0000-0000-0000-000000000010",
+      "originalPrice": 12,
+      "pickupEnd": "2026-12-04T19:00:00Z",
+      "pickupStart": "2026-12-04T17:00:00Z",
+      "price": 4,
+      "quantityAvailable": 0,
+      "quantityTotal": 10,
+      "scoredAt": "2026-12-04T20:00:00Z"
+    },
+    "riskLevel": "LOW",
+    "unsoldProbability": 0.0
+  }
+]

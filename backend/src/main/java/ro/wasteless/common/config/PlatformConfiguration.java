@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 @EnableJpaAuditing(dateTimeProviderRef = "auditingTime")
 public class PlatformConfiguration {
   @Bean
-  org.springframework.data.auditing.DateTimeProvider auditingTime(Clock clock) {
+  public org.springframework.data.auditing.DateTimeProvider auditingTime(Clock clock) {
     return () -> java.util.Optional.of(clock.instant());
   }
 

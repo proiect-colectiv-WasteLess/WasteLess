@@ -10,12 +10,14 @@ class AppPrimaryButton extends StatelessWidget {
     required this.onPressed,
     this.trailingIcon = Icons.chevron_right_rounded,
     this.height = 58,
+    this.isLoading = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final IconData? trailingIcon;
   final double height;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +39,7 @@ class AppPrimaryButton extends StatelessWidget {
         borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: onPressed,
+          onTap: isLoading ? null : onPressed,
           splashColor: AppColors.white.withValues(alpha: 0.22),
           highlightColor: AppColors.white.withValues(alpha: 0.10),
           child: SizedBox(
@@ -46,23 +48,30 @@ class AppPrimaryButton extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                Text(
-                  label,
-                  style: AppTypography.style(
-                    size: 15.5,
-                    weight: FontWeight.w700,
-                    color: AppColors.forestDeep,
-                    letterSpacing: -0.15,
+                if (isLoading)
+                  const SizedBox(
+                    width: 21,
+                    height: 21,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: AppColors.forestDeep,
+                    ),
+                  )
+                else ...<Widget>[
+                  Text(
+                    label,
+                    style: AppTypography.style(
+                      size: 15.5,
+                      weight: FontWeight.w700,
+                      color: AppColors.forestDeep,
+                      letterSpacing: -0.15,
+                    ),
                   ),
-                ),
-                if (trailingIcon != null) ...<Widget>[
-                  const SizedBox(width: 4),
-                  Icon(
-                    trailingIcon,
-                    size: 20,
-                    color: AppColors.forestDeep,
-                  ),
-                  const SizedBox(width: 10),
+                  if (trailingIcon != null) ...<Widget>[
+                    const SizedBox(width: 4),
+                    Icon(trailingIcon, size: 20, color: AppColors.forestDeep),
+                    const SizedBox(width: 10),
+                  ],
                 ],
               ],
             ),

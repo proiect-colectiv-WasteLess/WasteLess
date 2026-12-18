@@ -9,7 +9,6 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_logo.dart';
 import '../../../../core/widgets/app_primary_button.dart';
-import '../../../../core/widgets/app_snack_bar.dart';
 
 /// The first screen customers and businesses see when opening the app.
 class WelcomePage extends StatelessWidget {
@@ -21,8 +20,10 @@ class WelcomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Size screen = MediaQuery.sizeOf(context);
-    final double heroHeight =
-        (screen.height * _heroFraction).clamp(240.0, 620.0);
+    final double heroHeight = (screen.height * _heroFraction).clamp(
+      240.0,
+      620.0,
+    );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark.copyWith(
@@ -156,11 +157,34 @@ class _WelcomeSheet extends StatelessWidget {
                   const SizedBox(height: 22),
                   AppPrimaryButton(
                     label: "Let's get started",
-                    onPressed: () => Navigator.of(context).pushNamed(
-                      AppRoutes.roleSelection,
+                    onPressed: () =>
+                        Navigator.of(context).pushNamed(AppRoutes.register),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () => Navigator.of(
+                      context,
+                    ).pushNamed(AppRoutes.roleSelection),
+                    style: TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: AppColors.sageTint,
+                    ),
+                    child: Text(
+                      'Explore the demo',
+                      style: AppTypography.style(
+                        size: 12.5,
+                        weight: FontWeight.w600,
+                        color: AppColors.sageTint,
+                        decoration: TextDecoration.underline,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 6),
                   const _MemberRow(),
                 ],
               ),
@@ -218,7 +242,7 @@ class _MemberRow extends StatelessWidget {
           ),
         ),
         TextButton(
-          onPressed: () => showAppSnackBar(context, 'Sign in is coming soon.'),
+          onPressed: () => Navigator.of(context).pushNamed(AppRoutes.login),
           style: TextButton.styleFrom(
             minimumSize: Size.zero,
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),

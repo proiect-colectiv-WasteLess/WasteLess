@@ -6,17 +6,18 @@ import 'app_typography.dart';
 
 abstract final class AppTheme {
   static ThemeData get light {
-    final ColorScheme colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.forest,
-      brightness: Brightness.light,
-    ).copyWith(
-      primary: AppColors.forest,
-      onPrimary: AppColors.white,
-      secondary: AppColors.amber,
-      onSecondary: AppColors.forestDeep,
-      surface: AppColors.cream,
-      onSurface: AppColors.ink,
-    );
+    final ColorScheme colorScheme =
+        ColorScheme.fromSeed(
+          seedColor: AppColors.forest,
+          brightness: Brightness.light,
+        ).copyWith(
+          primary: AppColors.forest,
+          onPrimary: AppColors.white,
+          secondary: AppColors.amber,
+          onSecondary: AppColors.forestDeep,
+          surface: AppColors.cream,
+          onSurface: AppColors.ink,
+        );
 
     return ThemeData(
       useMaterial3: true,
@@ -45,9 +46,7 @@ abstract final class AppTheme {
           color: AppColors.cream,
         ),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         insetPadding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       ),
     );

@@ -19,6 +19,7 @@ class BusinessOffer {
     this.description = '',
     this.pickupWindow = '17:30–19:00',
     this.isPaused = false,
+    this.status = 'ACTIVE',
   });
 
   final String id;
@@ -39,6 +40,14 @@ class BusinessOffer {
   /// Pickup window as `HH:mm–HH:mm`.
   final String pickupWindow;
   final bool isPaused;
+
+  /// Backend lifecycle status: `ACTIVE`, `PAUSED`, `SOLD_OUT`, `EXPIRED`
+  /// or `DELETED`.
+  final String status;
+
+  /// Whether [imageAsset] points at a remote URL rather than a bundled asset.
+  bool get hasRemoteImage =>
+      imageAsset.startsWith('http://') || imageAsset.startsWith('https://');
 
   String get priceLabel => '€${price.toStringAsFixed(2)}';
 
@@ -76,6 +85,7 @@ class BusinessOffer {
     String? description,
     String? pickupWindow,
     bool? isPaused,
+    String? status,
   }) {
     return BusinessOffer(
       id: id ?? this.id,
@@ -89,6 +99,52 @@ class BusinessOffer {
       description: description ?? this.description,
       pickupWindow: pickupWindow ?? this.pickupWindow,
       isPaused: isPaused ?? this.isPaused,
+      status: status ?? this.status,
     );
+  }
+
+  /// Maps `BusinessOfferResponse` from the backend.
+  factory BusinessOffer.fromJson(Map<String, dynamic> json) {
+    final Object? rawStockLevel = json['stockLevel'];
+    final bool isPaused = json['isPaused'] as bool? ?? false;
+    return BusinessOffer(
+      id: json['id']?.toString() ?? '',
+      title: json['title'] as String? ?? 'Offer',
+      imageAsset: json['imageAsset'] as String? ?? '',
+      available: (json['available'] as num?)?.toInt() ?? 0,
+      price: _toDouble(json['price']),
+      originalPrice: _toNullableDouble(json['originalPrice']),
+      stockLevel: switch ((rawStockLevel as String? ?? '').toLowerCase()) {
+        'low' => OfferStockLevel.low,
+        'medium' => OfferStockLevel.medium,
+        'high' => OfferStockLevel.high,
+        _ => OfferStockLevel.medium,
+      },
+      category: json['category'] as String? ?? 'Other',
+      description: json['description'] as String? ?? '',
+      pickupWindow: json['pickupWindow'] as String? ?? '',
+      isPaused: isPaused,
+      status: json['status'] as String? ?? 'ACTIVE',
+    );
+  }
+
+  static double _toDouble(Object? value) {
+    if (value is num) {
+      return value.toDouble();
+    }
+    if (value is String) {
+      return double.tryParse(value) ?? 0;
+    }
+    return 0;
+  }
+
+  static double? _toNullableDouble(Object? value) {
+    if (value is num) {
+      return value.toDouble();
+    }
+    if (value is String) {
+      return double.tryParse(value);
+    }
+    return null;
   }
 }

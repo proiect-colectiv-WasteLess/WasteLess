@@ -7,11 +7,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.*;
 import ro.wasteless.common.api.*;
-import ro.wasteless.common.port.OfferStockPort;
+import ro.wasteless.common.port.OfferReservationPort;
 
 @Component
 @Transactional(propagation = Propagation.MANDATORY)
-public class OfferStockAdapter implements OfferStockPort {
+public class OfferStockAdapter implements OfferReservationPort {
   private final OfferRepository offers;
   private final Clock clock;
 
@@ -22,6 +22,11 @@ public class OfferStockAdapter implements OfferStockPort {
 
   @Override
   public void reserve(UUID offerId, int quantity) {
+    reserveWithSnapshot(offerId, quantity);
+  }
+
+  @Override
+  public Reservation reserveWithSnapshot(UUID offerId, int quantity) {
     var offer =
         offers
             .lockById(offerId)
@@ -32,6 +37,7 @@ public class OfferStockAdapter implements OfferStockPort {
                         HttpStatus.CONFLICT,
                         "Offer is not available"));
     offer.reserve(quantity, clock.instant());
+    return new Reservation(offerId, quantity, offer.price, offer.originalPrice, offer.currency);
   }
 
   @Override

@@ -1,0 +1,307 @@
+{
+  "default": {
+    "leftoverShare": 0.16433236573286744,
+    "unsold": 0.4127647714604236
+  },
+  "groups": [
+    {
+      "category": "bakery",
+      "leftoverShare": 0.09948081500619498,
+      "pickupHour": 10,
+      "unsold": 0.28009680651397767
+    },
+    {
+      "category": "bakery",
+      "leftoverShare": 0.16135789188176114,
+      "pickupHour": 11,
+      "unsold": 0.4419958061262409
+    },
+    {
+      "category": "bakery",
+      "leftoverShare": 0.14734016311104872,
+      "pickupHour": 12,
+      "unsold": 0.3867463303604608
+    },
+    {
+      "category": "bakery",
+      "leftoverShare": 0.11041591780018113,
+      "pickupHour": 13,
+      "unsold": 0.3592383969958341
+    },
+    {
+      "category": "bakery",
+      "leftoverShare": 0.15380882250428246,
+      "pickupHour": 14,
+      "unsold": 0.449743077179359
+    },
+    {
+      "category": "bakery",
+      "leftoverShare": 0.12774477880436233,
+      "pickupHour": 15,
+      "unsold": 0.3229481870786219
+    },
+    {
+      "category": "bakery",
+      "leftoverShare": 0.12649651215082083,
+      "pickupHour": 16,
+      "unsold": 0.32050689058089615
+    },
+    {
+      "category": "bakery",
+      "leftoverShare": 0.06165132622785584,
+      "pickupHour": 17,
+      "unsold": 0.22503114958357925
+    },
+    {
+      "category": "bakery",
+      "leftoverShare": 0.03943640042534506,
+      "pickupHour": 18,
+      "unsold": 0.1347516412733804
+    },
+    {
+      "category": "bakery",
+      "leftoverShare": 0.05523211166166316,
+      "pickupHour": 19,
+      "unsold": 0.1939442014692851
+    },
+    {
+      "category": "bakery",
+      "leftoverShare": 0.15313033334468423,
+      "pickupHour": 20,
+      "unsold": 0.3912681521377174
+    },
+    {
+      "category": "bakery",
+      "leftoverShare": 0.1341021869008677,
+      "pickupHour": 21,
+      "unsold": 0.39066177381394773
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.22184908264815142,
+      "pickupHour": 10,
+      "unsold": 0.5306632128882768
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.17990439780724524,
+      "pickupHour": 11,
+      "unsold": 0.4462173293695033
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.1918823139197022,
+      "pickupHour": 12,
+      "unsold": 0.4198156375314065
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.23723715579765048,
+      "pickupHour": 13,
+      "unsold": 0.5398642606000466
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.25832070589547623,
+      "pickupHour": 14,
+      "unsold": 0.5302028472943016
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.26350002750009355,
+      "pickupHour": 15,
+      "unsold": 0.5543111541395295
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.27206523125677406,
+      "pickupHour": 16,
+      "unsold": 0.6077409331340876
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.0794073934691838,
+      "pickupHour": 17,
+      "unsold": 0.2608351569704227
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.06636080161989821,
+      "pickupHour": 18,
+      "unsold": 0.2304535869229426
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.06900654620427897,
+      "pickupHour": 19,
+      "unsold": 0.2689261362163283
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.17040007041660907,
+      "pickupHour": 20,
+      "unsold": 0.48491920565499164
+    },
+    {
+      "category": "dairy",
+      "leftoverShare": 0.21302429756602398,
+      "pickupHour": 21,
+      "unsold": 0.5015196156500504
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.24524596933559645,
+      "pickupHour": 10,
+      "unsold": 0.5690693688746901
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.23506381881689128,
+      "pickupHour": 11,
+      "unsold": 0.5557547917422198
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.16839372347606546,
+      "pickupHour": 12,
+      "unsold": 0.4319955406911929
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.2446281145909339,
+      "pickupHour": 13,
+      "unsold": 0.5013579544106833
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.15847566881293645,
+      "pickupHour": 14,
+      "unsold": 0.3968331129605144
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.2267280795495593,
+      "pickupHour": 15,
+      "unsold": 0.5523229358633085
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.2501656032695646,
+      "pickupHour": 16,
+      "unsold": 0.5600993209688861
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.058612392282777086,
+      "pickupHour": 17,
+      "unsold": 0.2101939309297169
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.05544709483220997,
+      "pickupHour": 18,
+      "unsold": 0.21985801970809468
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.08242102935319005,
+      "pickupHour": 19,
+      "unsold": 0.23614379894573131
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.18763488271519158,
+      "pickupHour": 20,
+      "unsold": 0.5077487372173363
+    },
+    {
+      "category": "meals",
+      "leftoverShare": 0.26397320323021733,
+      "pickupHour": 21,
+      "unsold": 0.5851062182583922
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.2107250834719019,
+      "pickupHour": 10,
+      "unsold": 0.5471123079818732
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.23203696283271577,
+      "pickupHour": 11,
+      "unsold": 0.5605123410172499
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.19345139361812,
+      "pickupHour": 12,
+      "unsold": 0.46580532993576473
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.22875672083325052,
+      "pickupHour": 13,
+      "unsold": 0.5544429142894616
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.1715779629545681,
+      "pickupHour": 14,
+      "unsold": 0.4213289841309165
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.19664658585497144,
+      "pickupHour": 15,
+      "unsold": 0.4388296636937941
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.25666784088054223,
+      "pickupHour": 16,
+      "unsold": 0.5302028472943016
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.09218582428896879,
+      "pickupHour": 17,
+      "unsold": 0.2590479145835488
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.0655646474278024,
+      "pickupHour": 18,
+      "unsold": 0.25151961565005043
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.07798159666833024,
+      "pickupHour": 19,
+      "unsold": 0.22836863619472317
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.19273761605866566,
+      "pickupHour": 20,
+      "unsold": 0.4954030582049906
+    },
+    {
+      "category": "produce",
+      "leftoverShare": 0.2023734316415246,
+      "pickupHour": 21,
+      "unsold": 0.46523348159385813
+    }
+  ],
+  "riskThresholds": {
+    "HIGH": {
+      "probability": 0.6,
+      "stockFraction": 0.5
+    },
+    "MEDIUM": {
+      "probability": 0.3,
+      "stockFraction": 0.25
+    }
+  },
+  "schemaVersion": 1
+}
