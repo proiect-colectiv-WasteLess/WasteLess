@@ -6,6 +6,7 @@ import '../../../../core/store/app_store.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_snack_bar.dart';
+import '../../domain/models/customer_impact.dart';
 import '../widgets/customer_page_header.dart';
 
 class CustomerProfilePage extends StatelessWidget {
@@ -39,7 +40,13 @@ class CustomerProfilePage extends StatelessWidget {
                     showAppSnackBar(context, 'Profile editing is coming soon.'),
               ),
               const SizedBox(height: 20),
-              const _ImpactCard(),
+              _ImpactCard(
+                impact:
+                    AppStoreScope.of(context).impact ??
+                    (AppStoreScope.of(context).isApiCustomer
+                        ? null
+                        : CustomerImpact.demo),
+              ),
               const SizedBox(height: 17),
               Container(
                 clipBehavior: Clip.antiAlias,
@@ -157,7 +164,10 @@ class _ProfileHead extends StatelessWidget {
 }
 
 class _ImpactCard extends StatelessWidget {
-  const _ImpactCard();
+  const _ImpactCard({required this.impact});
+
+  /// `null` while a signed-in customer's totals are still loading.
+  final CustomerImpact? impact;
 
   @override
   Widget build(BuildContext context) {
@@ -196,16 +206,29 @@ class _ImpactCard extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                const _ImpactStat(value: '18', label: 'meals rescued'),
+                _ImpactStat(
+                  value: impact == null ? '–' : '${impact!.mealsRescued}',
+                  label: 'meals rescued',
+                ),
                 _divider(),
-                const _ImpactStat(value: '€72', label: 'money saved'),
+                _ImpactStat(
+                  value: impact == null
+                      ? '–'
+                      : '€${impact!.moneySaved.toStringAsFixed(impact!.moneySaved % 1 == 0 ? 0 : 2)}',
+                  label: 'money saved',
+                ),
                 _divider(),
-                const _ImpactStat(value: '21kg', label: 'CO₂e avoided'),
+                _ImpactStat(
+                  value: impact == null
+                      ? '–'
+                      : '${impact!.co2AvoidedKg.toStringAsFixed(impact!.co2AvoidedKg % 1 == 0 ? 0 : 1)}kg',
+                  label: 'CO₂e avoided',
+                ),
               ],
             ),
           ),
           const SizedBox(height: 17),
-          const _LevelBar(),
+          _LevelBar(impact: impact),
         ],
       ),
     );
@@ -257,7 +280,9 @@ class _ImpactStat extends StatelessWidget {
 }
 
 class _LevelBar extends StatelessWidget {
-  const _LevelBar();
+  const _LevelBar({required this.impact});
+
+  final CustomerImpact? impact;
 
   @override
   Widget build(BuildContext context) {
@@ -267,7 +292,12 @@ class _LevelBar extends StatelessWidget {
         Align(
           alignment: Alignment.centerRight,
           child: Text(
-            'Eco Hero · Level 4',
+            impact == null
+                ? 'Eco Hero'
+                : impact!.mealsToNextLevel > 0
+                ? 'Eco Hero · Level ${impact!.level} · '
+                      '${impact!.mealsToNextLevel} meals to go'
+                : 'Eco Hero · Level ${impact!.level}',
             style: AppTypography.style(
               size: 9.5,
               color: AppColors.sageTint.withValues(alpha: 0.9),
@@ -278,7 +308,7 @@ class _LevelBar extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(9),
           child: LinearProgressIndicator(
-            value: 0.68,
+            value: impact?.levelProgress ?? 0,
             minHeight: 7,
             backgroundColor: AppColors.white.withValues(alpha: 0.15),
             valueColor: const AlwaysStoppedAnimation<Color>(AppColors.amber),

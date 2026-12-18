@@ -54,6 +54,23 @@ class AuthApi {
     return AuthSession.fromJson(body);
   }
 
+  /// `POST /api/v1/auth/refresh` — rotates the refresh token and returns a
+  /// fresh session. The old refresh token stops working.
+  Future<AuthSession> refresh(String refreshToken) async {
+    final Map<String, dynamic> body = await _post(
+      '/api/v1/auth/refresh',
+      <String, Object?>{'refreshToken': refreshToken},
+    );
+    return AuthSession.fromJson(body);
+  }
+
+  /// `POST /api/v1/auth/logout` — revokes this device's refresh token.
+  Future<void> logout(String refreshToken) async {
+    await _post('/api/v1/auth/logout', <String, Object?>{
+      'refreshToken': refreshToken,
+    }, allowEmpty: true);
+  }
+
   /// `POST /api/v1/auth/register` — returns the new public account.
   ///
   /// Registration deliberately does not create a session, so callers should
@@ -86,8 +103,9 @@ class AuthApi {
 
   Future<Map<String, dynamic>> _post(
     String path,
-    Map<String, Object?> payload,
-  ) async {
+    Map<String, Object?> payload, {
+    bool allowEmpty = false,
+  }) async {
     http.Response response;
     try {
       response = await _client
@@ -123,6 +141,9 @@ class AuthApi {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (decoded is Map<String, dynamic>) {
         return decoded;
+      }
+      if (allowEmpty && decoded == null) {
+        return const <String, dynamic>{};
       }
       throw const AuthException('The server returned an unexpected response.');
     }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show protected;
 import 'package:http/http.dart' as http;
 
 import '../../../../core/auth/auth_api.dart';
@@ -53,13 +54,23 @@ class BusinessApiException implements Exception {
 /// `/api/v1/auth/login`. Errors are decoded from RFC 9457 `problem+json`
 /// responses so the UI can show the backend's message directly.
 class BusinessApi {
-  BusinessApi({required this.accessToken, http.Client? client})
-    : _client = client ?? http.Client(),
-      _ownsClient = client == null;
+  BusinessApi({
+    required String accessToken,
+    this.onUnauthorized,
+    http.Client? client,
+  }) : _token = accessToken,
+       _client = client ?? http.Client(),
+       _ownsClient = client == null;
 
   static const Duration _timeout = Duration(seconds: 15);
 
-  final String accessToken;
+  String _token;
+
+  /// Called once when a request is rejected with 401. Returns a fresh access
+  /// token to retry with, or `null` when the session cannot be renewed.
+  final Future<String?> Function()? onUnauthorized;
+
+  String get accessToken => _token;
   final http.Client _client;
   final bool _ownsClient;
 
@@ -70,24 +81,24 @@ class BusinessApi {
   }
 
   Future<BusinessProfile> profile() async {
-    final Object? body = await _send('GET', '/api/v1/businesses/me');
-    return BusinessProfile.fromJson(_asMap(body));
+    final Object? body = await send('GET', '/api/v1/businesses/me');
+    return BusinessProfile.fromJson(asMap(body));
   }
 
   Future<BusinessProfile> updateProfile(Map<String, Object?> patch) async {
-    final Object? body = await _send(
+    final Object? body = await send(
       'PATCH',
       '/api/v1/businesses/me',
       body: patch,
     );
-    return BusinessProfile.fromJson(_asMap(body));
+    return BusinessProfile.fromJson(asMap(body));
   }
 
   Future<BusinessDashboardSummary> dashboard({
     DateTime? from,
     DateTime? to,
   }) async {
-    final Object? body = await _send(
+    final Object? body = await send(
       'GET',
       '/api/v1/businesses/me/dashboard',
       query: <String, String>{
@@ -95,7 +106,7 @@ class BusinessApi {
         if (to != null) 'to': _date(to),
       },
     );
-    return BusinessDashboardSummary.fromJson(_asMap(body));
+    return BusinessDashboardSummary.fromJson(asMap(body));
   }
 
   Future<ApiPage<BusinessOffer>> offers({
@@ -103,7 +114,7 @@ class BusinessApi {
     int page = 0,
     int size = 50,
   }) async {
-    final Object? body = await _send(
+    final Object? body = await send(
       'GET',
       '/api/v1/businesses/me/offers',
       query: <String, String>{
@@ -112,7 +123,7 @@ class BusinessApi {
         'size': '$size',
       },
     );
-    final Map<String, dynamic> json = _asMap(body);
+    final Map<String, dynamic> json = asMap(body);
     final List<dynamic> content =
         json['content'] as List<dynamic>? ?? const <dynamic>[];
     return ApiPage<BusinessOffer>(
@@ -128,44 +139,44 @@ class BusinessApi {
   }
 
   Future<BusinessOffer> createOffer(Map<String, Object?> payload) async {
-    final Object? body = await _send(
+    final Object? body = await send(
       'POST',
       '/api/v1/businesses/me/offers',
       body: payload,
     );
-    return BusinessOffer.fromJson(_asMap(body));
+    return BusinessOffer.fromJson(asMap(body));
   }
 
   Future<BusinessOffer> patchOffer(
     String id,
     Map<String, Object?> patch,
   ) async {
-    final Object? body = await _send(
+    final Object? body = await send(
       'PATCH',
       '/api/v1/businesses/me/offers/$id',
       body: patch,
     );
-    return BusinessOffer.fromJson(_asMap(body));
+    return BusinessOffer.fromJson(asMap(body));
   }
 
   Future<BusinessOffer> pauseOffer(String id) async {
-    final Object? body = await _send(
+    final Object? body = await send(
       'POST',
       '/api/v1/businesses/me/offers/$id/pause',
     );
-    return BusinessOffer.fromJson(_asMap(body));
+    return BusinessOffer.fromJson(asMap(body));
   }
 
   Future<BusinessOffer> resumeOffer(String id) async {
-    final Object? body = await _send(
+    final Object? body = await send(
       'POST',
       '/api/v1/businesses/me/offers/$id/resume',
     );
-    return BusinessOffer.fromJson(_asMap(body));
+    return BusinessOffer.fromJson(asMap(body));
   }
 
   Future<void> deleteOffer(String id) async {
-    await _send('DELETE', '/api/v1/businesses/me/offers/$id');
+    await send('DELETE', '/api/v1/businesses/me/offers/$id');
   }
 
   Future<ApiPage<BusinessOrder>> orders({
@@ -180,12 +191,12 @@ class BusinessApi {
     if (status != null) {
       query['status'] = status;
     }
-    final Object? body = await _send(
+    final Object? body = await send(
       'GET',
       '/api/v1/businesses/me/orders',
       query: query,
     );
-    final Map<String, dynamic> json = _asMap(body);
+    final Map<String, dynamic> json = asMap(body);
     final List<dynamic> content =
         json['content'] as List<dynamic>? ?? const <dynamic>[];
     return ApiPage<BusinessOrder>(
@@ -201,16 +212,16 @@ class BusinessApi {
   }
 
   Future<BusinessOrder> validatePickup(String id, String code) async {
-    final Object? body = await _send(
+    final Object? body = await send(
       'POST',
       '/api/v1/businesses/me/orders/$id/validate-pickup',
       body: <String, Object?>{'code': code},
     );
-    return BusinessOrder.fromJson(_asMap(body));
+    return BusinessOrder.fromJson(asMap(body));
   }
 
   Future<List<BusinessLocation>> locations() async {
-    final Object? body = await _send('GET', '/api/v1/businesses/me/locations');
+    final Object? body = await send('GET', '/api/v1/businesses/me/locations');
     if (body is! List) {
       return const <BusinessLocation>[];
     }
@@ -221,40 +232,40 @@ class BusinessApi {
   }
 
   Future<BusinessLocation> createLocation(Map<String, Object?> payload) async {
-    final Object? body = await _send(
+    final Object? body = await send(
       'POST',
       '/api/v1/businesses/me/locations',
       body: payload,
     );
-    return BusinessLocation.fromJson(_asMap(body));
+    return BusinessLocation.fromJson(asMap(body));
   }
 
   Future<BusinessLocation> updateLocation(
     String id,
     Map<String, Object?> patch,
   ) async {
-    final Object? body = await _send(
+    final Object? body = await send(
       'PATCH',
       '/api/v1/businesses/me/locations/$id',
       body: patch,
     );
-    return BusinessLocation.fromJson(_asMap(body));
+    return BusinessLocation.fromJson(asMap(body));
   }
 
   Future<void> deleteLocation(String id) async {
-    await _send('DELETE', '/api/v1/businesses/me/locations/$id');
+    await send('DELETE', '/api/v1/businesses/me/locations/$id');
   }
 
   Future<AuthUser> updateAccount(Map<String, Object?> patch) async {
-    final Object? body = await _send('PATCH', '/api/v1/users/me', body: patch);
-    return AuthUser.fromJson(_asMap(body));
+    final Object? body = await send('PATCH', '/api/v1/users/me', body: patch);
+    return AuthUser.fromJson(asMap(body));
   }
 
   Future<void> changePassword({
     required String currentPassword,
     required String newPassword,
   }) async {
-    await _send(
+    await send(
       'POST',
       '/api/v1/users/me/password',
       body: <String, Object?>{
@@ -265,22 +276,52 @@ class BusinessApi {
   }
 
   Future<void> signOutEverywhere() async {
-    await _send('POST', '/api/v1/auth/logout-all');
+    await send('POST', '/api/v1/auth/logout-all');
   }
 
-  Future<Object?> _send(
+  /// Sends an authenticated JSON request and returns the decoded body.
+  ///
+  /// Shared with [CustomerApi], which reuses this transport and its
+  /// `problem+json` error decoding.
+  @protected
+  Future<Object?> send(
     String method,
     String path, {
     Object? body,
     Map<String, String>? query,
+    Map<String, String>? extraHeaders,
   }) async {
+    try {
+      return await _sendOnce(method, path, body, query, extraHeaders);
+    } on BusinessApiException catch (error) {
+      final Future<String?> Function()? refresh = onUnauthorized;
+      if (!error.isUnauthorized || refresh == null) {
+        rethrow;
+      }
+      final String? token = await refresh();
+      if (token == null || token.isEmpty) {
+        rethrow;
+      }
+      _token = token;
+      return _sendOnce(method, path, body, query, extraHeaders);
+    }
+  }
+
+  Future<Object?> _sendOnce(
+    String method,
+    String path,
+    Object? body,
+    Map<String, String>? query,
+    Map<String, String>? extraHeaders,
+  ) async {
     final Uri uri = Uri.parse(
       '${AuthApi.baseUrl}$path',
     ).replace(queryParameters: query);
     final Map<String, String> headers = <String, String>{
       'Accept': 'application/json',
-      'Authorization': 'Bearer $accessToken',
+      'Authorization': 'Bearer $_token',
       if (body != null) 'Content-Type': 'application/json',
+      ...?extraHeaders,
     };
 
     final String? encodedBody = body == null ? null : jsonEncode(body);
@@ -374,7 +415,7 @@ class BusinessApi {
     return errors;
   }
 
-  static Map<String, dynamic> _asMap(Object? body) {
+  static Map<String, dynamic> asMap(Object? body) {
     if (body is Map<String, dynamic>) {
       return body;
     }

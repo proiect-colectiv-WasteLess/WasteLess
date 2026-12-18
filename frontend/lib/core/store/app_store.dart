@@ -7,17 +7,21 @@ import '../../features/business/domain/models/business_dashboard_summary.dart';
 import '../../features/business/domain/models/business_offer.dart';
 import '../../features/business/domain/models/business_order.dart';
 import '../../features/business/domain/models/business_profile.dart';
+import '../../features/customer/data/customer_api.dart';
+import '../../features/customer/domain/models/customer_impact.dart';
 import '../../features/customer/domain/models/deal.dart';
+import '../auth/auth_api.dart';
 import '../auth/auth_session.dart';
 import '../constants/app_assets.dart';
 
 /// Single source of truth shared by the customer and business experiences.
 ///
 /// In the demo flow (no backend session) the store keeps the bundled seed
-/// offers and orders so the customer experience stays fully offline. When a
-/// business account signs in, the store loads its real data from the API and
-/// the business pages read that instead. Customer pages keep using the demo
-/// data so they never depend on the backend.
+/// offers and orders so both experiences stay fully offline. When a business
+/// account signs in, the store loads its real data from the API and the
+/// business pages read that instead. When a customer account signs in, the
+/// deal feed, basket checkout, order history and impact all go through the
+/// customer endpoints.
 class AppStore extends ChangeNotifier {
   AppStore({List<BusinessOffer>? offers, List<BusinessOrder>? orders})
     : _offers = List<BusinessOffer>.of(offers ?? _seedOffers),
@@ -63,6 +67,20 @@ class AppStore extends ChangeNotifier {
 
   Deal? _basketDeal;
   int _basketQuantity = 0;
+
+  /// Reused across retries of the same checkout so a flaky network can never
+  /// charge twice; renewed whenever the basket changes.
+  String? _checkoutKey;
+
+  CustomerApi? _customerApi;
+  final List<Deal> _apiDeals = <Deal>[];
+  final List<BusinessOrder> _customerOrders = <BusinessOrder>[];
+  CustomerImpact? _impact;
+  bool _customerLoading = false;
+  bool _customerLoaded = false;
+  String? _dealsError;
+  String? _customerOrdersError;
+  String? _impactError;
 
   // ---------------------------------------------------------------------------
   // Session and backend state
@@ -153,24 +171,278 @@ class AppStore extends ChangeNotifier {
     if (!isApiBusiness) {
       return null;
     }
-    return _businessApi ??= BusinessApi(accessToken: _session!.accessToken);
+    return _businessApi ??= BusinessApi(
+      accessToken: _session!.accessToken,
+      onUnauthorized: _refreshAccessToken,
+    );
   }
 
   void signIn(AuthSession session) {
     _session = session;
     _sessionGeneration++;
     _resetBusinessState();
+    _resetCustomerState();
     notifyListeners();
     if (session.user.isBusiness) {
       unawaited(loadBusinessData());
+    } else if (isApiCustomer) {
+      unawaited(loadCustomerData());
     }
   }
 
+  /// Clears the session locally and revokes this device's refresh token on
+  /// the server. Revocation is best effort so logging out never blocks.
   void signOut() {
+    final String? refreshToken = _session?.refreshToken;
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      final AuthApi api = AuthApi();
+      unawaited(
+        api
+            .logout(refreshToken)
+            .catchError((Object _) {})
+            .whenComplete(api.close),
+      );
+    }
     _session = null;
     _sessionGeneration++;
     _resetBusinessState();
+    _resetCustomerState();
     notifyListeners();
+  }
+
+  Future<String?>? _refreshing;
+
+  /// Renews the access token with the refresh token, at most once at a time.
+  ///
+  /// Refresh tokens rotate on every use, so the parallel loaders that all hit
+  /// a 401 together must share one refresh rather than each spending the
+  /// same token.
+  Future<String?> _refreshAccessToken() {
+    return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+  }
+
+  Future<String?> _doRefresh() async {
+    final AuthSession? current = _session;
+    if (current == null || current.refreshToken.isEmpty) {
+      return null;
+    }
+    final int generation = _sessionGeneration;
+    final AuthApi api = AuthApi();
+    try {
+      final AuthSession renewed = await api.refresh(current.refreshToken);
+      if (generation != _sessionGeneration || renewed.accessToken.isEmpty) {
+        return null;
+      }
+      _session = AuthSession(
+        accessToken: renewed.accessToken,
+        refreshToken: renewed.refreshToken,
+        expiresIn: renewed.expiresIn,
+        tokenType: renewed.tokenType,
+        user: renewed.user.id.isEmpty ? current.user : renewed.user,
+      );
+      return renewed.accessToken;
+    } on AuthException {
+      return null;
+    } finally {
+      api.close();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Customer backend state
+  // ---------------------------------------------------------------------------
+
+  /// True when a customer account is signed in and the customer pages read
+  /// the API instead of the demo catalogue.
+  bool get isApiCustomer {
+    final AuthUser? user = _session?.user;
+    return user != null && !user.isBusiness && user.isClient;
+  }
+
+  bool get customerLoading => isApiCustomer && _customerLoading;
+
+  bool get customerLoaded => _customerLoaded;
+
+  String? get dealsError => isApiCustomer ? _dealsError : null;
+
+  String? get customerOrdersError =>
+      isApiCustomer ? _customerOrdersError : null;
+
+  String? get impactError => isApiCustomer ? _impactError : null;
+
+  /// Rescue totals for the signed-in customer; `null` in the demo or until
+  /// they load.
+  CustomerImpact? get impact => _impact;
+
+  CustomerApi? get _customerClient {
+    if (!isApiCustomer) {
+      return null;
+    }
+    return _customerApi ??= CustomerApi(
+      accessToken: _session!.accessToken,
+      onUnauthorized: _refreshAccessToken,
+    );
+  }
+
+  void _resetCustomerState() {
+    _customerApi?.close();
+    _customerApi = null;
+    _apiDeals.clear();
+    _customerOrders.clear();
+    _impact = null;
+    _customerLoading = false;
+    _customerLoaded = false;
+    _dealsError = null;
+    _customerOrdersError = null;
+    _impactError = null;
+    // A basket built from demo deals (or another account) must never reach
+    // the API, so it is dropped whenever the session changes.
+    _basketDeal = null;
+    _basketQuantity = 0;
+    _checkoutKey = null;
+  }
+
+  /// Loads the signed-in customer once. Safe to call from page init hooks.
+  void ensureCustomerDataLoaded() {
+    if (!isApiCustomer || _customerLoaded || _customerLoading) {
+      return;
+    }
+    unawaited(loadCustomerData());
+  }
+
+  /// Loads nearby deals, order history and impact in parallel. Each section
+  /// keeps its own error so one failing endpoint does not blank the others.
+  Future<void> loadCustomerData({bool force = false}) async {
+    if (!isApiCustomer || (_customerLoading && !force)) {
+      return;
+    }
+    final int generation = _sessionGeneration;
+    _customerLoading = true;
+    notifyListeners();
+
+    try {
+      await Future.wait<void>(<Future<void>>[
+        _loadDeals(generation),
+        _loadCustomerOrders(generation),
+        _loadImpact(generation),
+      ]);
+    } catch (_) {
+      // Every loader records its own API error; see the loaders.
+    }
+
+    if (generation != _sessionGeneration) {
+      return;
+    }
+    _customerLoading = false;
+    _customerLoaded = true;
+    notifyListeners();
+  }
+
+  Future<void> _loadDeals(int generation) async {
+    final CustomerApi? api = _customerClient;
+    if (api == null) {
+      return;
+    }
+    try {
+      final List<Deal> loaded = <Deal>[];
+      int page = 0;
+      int totalPages = 1;
+      do {
+        final ApiPage<Deal> result = await api.nearby(page: page);
+        loaded.addAll(result.items);
+        totalPages = result.totalPages;
+        page++;
+      } while (page < totalPages && page < 10);
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _apiDeals
+        ..clear()
+        ..addAll(loaded.where((Deal deal) => deal.left > 0));
+      _dealsError = null;
+    } on BusinessApiException catch (error) {
+      if (generation == _sessionGeneration) {
+        _dealsError = error.message;
+      }
+    }
+  }
+
+  Future<void> _loadCustomerOrders(int generation) async {
+    final CustomerApi? api = _customerClient;
+    if (api == null) {
+      return;
+    }
+    try {
+      final List<BusinessOrder> loaded = <BusinessOrder>[];
+      int page = 0;
+      int totalPages = 1;
+      do {
+        final ApiPage<BusinessOrder> result = await api.myOrders(page: page);
+        loaded.addAll(result.items);
+        totalPages = result.totalPages;
+        page++;
+      } while (page < totalPages && page < 10);
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _customerOrders
+        ..clear()
+        ..addAll(loaded);
+      _customerOrdersError = null;
+    } on BusinessApiException catch (error) {
+      if (generation == _sessionGeneration) {
+        _customerOrdersError = error.message;
+      }
+    }
+  }
+
+  Future<void> _loadImpact(int generation) async {
+    final CustomerApi? api = _customerClient;
+    if (api == null) {
+      return;
+    }
+    try {
+      final CustomerImpact impact = await api.impact();
+      if (generation != _sessionGeneration) {
+        return;
+      }
+      _impact = impact;
+      _impactError = null;
+    } on BusinessApiException catch (error) {
+      if (generation == _sessionGeneration) {
+        _impactError = error.message;
+      }
+    }
+  }
+
+  /// Cancels an active order for the signed-in customer; the backend refunds
+  /// the payment and releases the stock.
+  Future<void> cancelCustomerOrder(String id, {String? reason}) async {
+    final CustomerApi? api = _customerClient;
+    if (api == null) {
+      throw const BusinessApiException(
+        'Sign in with a customer account to cancel an order.',
+      );
+    }
+    final int generation = _sessionGeneration;
+    final BusinessOrder updated = await api.cancelOrder(id, reason: reason);
+    if (generation != _sessionGeneration) {
+      return;
+    }
+    final int index = _customerOrders.indexWhere(
+      (BusinessOrder order) => order.id == id,
+    );
+    if (index == -1) {
+      _customerOrders.insert(0, updated);
+    } else {
+      _customerOrders[index] = updated;
+    }
+    notifyListeners();
+    // Stock went back on sale.
+    await _loadDeals(generation);
+    if (generation == _sessionGeneration) {
+      notifyListeners();
+    }
   }
 
   void _resetBusinessState() {
@@ -379,8 +651,12 @@ class AppStore extends ChangeNotifier {
       .where((BusinessOffer offer) => !offer.isPaused && offer.available > 0)
       .toList(growable: false);
 
-  /// Customer-facing deals derived from the shared demo offers.
+  /// Customer-facing deals: nearby offers from the API for a signed-in
+  /// customer, otherwise derived from the shared demo offers.
   List<Deal> get deals {
+    if (isApiCustomer) {
+      return List<Deal>.unmodifiable(_apiDeals);
+    }
     final List<BusinessOffer> live = customerOffers;
     return <Deal>[for (int i = 0; i < live.length; i++) _toDeal(live[i], i)];
   }
@@ -625,7 +901,11 @@ class AppStore extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   List<BusinessOrder> get orders {
-    final List<BusinessOrder> source = isApiBusiness ? _apiOrders : _orders;
+    final List<BusinessOrder> source = isApiBusiness
+        ? _apiOrders
+        : isApiCustomer
+        ? _customerOrders
+        : _orders;
     return List<BusinessOrder>.unmodifiable(source);
   }
 
@@ -898,11 +1178,12 @@ class AppStore extends ChangeNotifier {
   /// Adds one bag of [deal]. Adding a different deal replaces the basket.
   void addToBasket(Deal deal) {
     if (_basketDeal?.id == deal.id) {
-      _basketQuantity += 1;
+      _basketQuantity = (_basketQuantity + 1).clamp(1, _maxBasketQuantity);
     } else {
       _basketDeal = deal;
       _basketQuantity = 1;
     }
+    _checkoutKey = null;
     notifyListeners();
   }
 
@@ -910,31 +1191,112 @@ class AppStore extends ChangeNotifier {
     if (!hasBasket) {
       return;
     }
-    final int max = offerById(_basketDeal!.id)?.available ?? quantity;
-    final int upperBound = max < 1 ? 1 : max;
-    _basketQuantity = quantity.clamp(1, upperBound);
+    _basketQuantity = quantity.clamp(1, _maxBasketQuantity);
+    _checkoutKey = null;
     notifyListeners();
   }
 
-  /// Turns the basket into a shared order and empties it.
-  BusinessOrder? placeBasketOrder() {
+  /// Remaining bags of the basket deal, from the freshest data available.
+  int get _maxBasketQuantity {
+    final Deal? deal = _basketDeal;
+    if (deal == null) {
+      return 1;
+    }
+    int max = deal.left;
+    if (isApiCustomer) {
+      for (final Deal item in _apiDeals) {
+        if (item.id == deal.id) {
+          max = item.left;
+        }
+      }
+    } else {
+      max = offerById(deal.id)?.available ?? deal.left;
+    }
+    return max < 1 ? 1 : max;
+  }
+
+  /// Payment methods accepted by `POST /api/v1/orders`, keyed by UI label.
+  static const Map<String, String> paymentMethods = <String, String>{
+    'Card': 'CARD',
+    'Apple Pay': 'APPLE_PAY',
+    'Google Pay': 'GOOGLE_PAY',
+  };
+
+  /// Turns the basket into an order and empties it.
+  ///
+  /// A signed-in customer pays through the API, which reserves stock in the
+  /// same transaction; failures throw [BusinessApiException] and keep the
+  /// basket so the customer can retry with the same idempotency key. In the
+  /// demo the order is placed in memory and `null` means it could not be.
+  Future<BusinessOrder?> placeBasketOrder({
+    String paymentMethod = 'Card',
+  }) async {
     final Deal? deal = _basketDeal;
     if (deal == null || _basketQuantity < 1) {
       return null;
     }
-    final BusinessOrder? order = placeOrder(deal.id, _basketQuantity);
-    if (order == null) {
-      return null;
+
+    final CustomerApi? api = _customerClient;
+    if (api == null) {
+      final BusinessOrder? order = placeOrder(deal.id, _basketQuantity);
+      if (order == null) {
+        return null;
+      }
+      _clearBasket();
+      notifyListeners();
+      return order;
     }
+
+    final int generation = _sessionGeneration;
+    final String key = _checkoutKey ??= CustomerApi.newIdempotencyKey();
+    final BusinessOrder order;
+    try {
+      order = await api.placeOrder(
+        offerId: deal.id,
+        quantity: _basketQuantity,
+        paymentMethod: paymentMethods[paymentMethod] ?? 'CARD',
+        idempotencyKey: key,
+      );
+    } on BusinessApiException catch (error) {
+      // Stock or availability changed under us: show the customer what is
+      // left now instead of letting them retry a stale basket.
+      if (error.statusCode == 404 || error.statusCode == 409) {
+        unawaited(_refreshAfterOrder(generation));
+      }
+      rethrow;
+    }
+    if (generation != _sessionGeneration) {
+      return order;
+    }
+    _customerOrders.removeWhere((BusinessOrder item) => item.id == order.id);
+    _customerOrders.insert(0, order);
+    _clearBasket();
+    notifyListeners();
+    // Stock and impact changed on the server; refresh them in the background.
+    unawaited(_refreshAfterOrder(generation));
+    return order;
+  }
+
+  Future<void> _refreshAfterOrder(int generation) async {
+    await Future.wait<void>(<Future<void>>[
+      _loadDeals(generation),
+      _loadImpact(generation),
+    ]);
+    if (generation == _sessionGeneration) {
+      notifyListeners();
+    }
+  }
+
+  void _clearBasket() {
     _basketDeal = null;
     _basketQuantity = 0;
-    notifyListeners();
-    return order;
+    _checkoutKey = null;
   }
 
   @override
   void dispose() {
     _businessApi?.close();
+    _customerApi?.close();
     super.dispose();
   }
 

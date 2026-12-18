@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/widgets/app_cover_image.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/store/app_store.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -194,7 +195,7 @@ class _Hero extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          Image.asset(
+          AppCoverImage(
             deal.imageAsset,
             fit: BoxFit.cover,
             semanticLabel: deal.name,

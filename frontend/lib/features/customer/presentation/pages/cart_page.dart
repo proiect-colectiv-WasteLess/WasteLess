@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../core/widgets/app_cover_image.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/store/app_store.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -170,7 +171,7 @@ class _CartItem extends StatelessWidget {
         children: <Widget>[
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Image.asset(
+            child: AppCoverImage(
               deal.imageAsset,
               width: 75,
               height: 80,

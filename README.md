@@ -53,7 +53,15 @@ above `MaterialApp` so it survives logout and role switching.
 - Signing in with a business account loads the profile, dashboard, locations,
   offers and orders from the backend. Business pages then read and write the
   real API; the customer demo catalogue is untouched.
-- Signing in with a customer account keeps the customer experience on seed data.
+- Signing in with a customer account loads nearby deals
+  (`GET /offers/nearby`), order history (`GET /orders`) and rescue impact
+  (`GET /users/me/impact`). Checkout pays through `POST /orders` with an
+  `Idempotency-Key` reused across retries, and active orders can be canceled
+  (refunded) before their pickup window opens. Discovery is centred on
+  Bucharest, where the development seed lives; override it with
+  `--dart-define=DISCOVERY_LAT=… --dart-define=DISCOVERY_LNG=…`.
+- Access tokens last 15 minutes. On a 401 the app renews the session once with
+  the refresh token and retries; logging out revokes the refresh token.
 - Demo offer changes (create, edit, pause, delete) are reflected instantly in
   the business dashboard and in the customer’s deal feed.
 - A demo customer order decrements the offer’s remaining stock and appears in
@@ -141,6 +149,19 @@ cd frontend
 flutter analyze
 flutter test
 ```
+
+`test/live/` holds integration tests that drive the real store against a
+running backend with the development seed (`docker compose up -d db backend`).
+They are skipped unless enabled:
+
+```bash
+LIVE_API=1 flutter test test/live --dart-define=API_BASE_URL=http://localhost:8080
+```
+
+`API_BASE_URL` is required because `flutter test` reports Android as the
+platform, so the app would otherwise call the emulator host `10.0.2.2`. The
+suite logs in three times per run; the backend allows 20 logins per account
+every 15 minutes.
 
 ## Continuous integration
 
