@@ -44,7 +44,7 @@ Run `./mvnw verify`: real PostGIS/Flyway suites, price snapshot/concurrency, Wir
 
 The account/security implementation from PR #9 is integrated from main, and real registration/JWT-to-catalog behavior is covered by `AuthenticatedCatalogIT`. P27 still owns running the model container and configuring its registry/model artifact. Production credentials, S3 connectivity, model promotion and team signoffs require the respective owners. These external operations are not simulated or marked complete by the backend commits. The unified production YAML preserves both MAIL_FROM and S3 storage configuration; `ProductionMailConfigurationTest` verifies the SMTP sender resolves from that YAML without sending real mail.
 
-## Local AI container (WAS-115–118)
+## Local AI container (WAS-115â€“118)
 
 See [AI runbook](../../ai/docs/runbook.md) and [model card](../../ai/docs/model-card.md).
 From the repository root, train a synthetic development candidate and promote it:
@@ -113,7 +113,7 @@ on the time-based holdout (MAE 1.1196, AUC 0.8750, ECE 0.0384).
   modelVersion 0.1.0 and degraded=false.
 - After stopping prediction, six uncached ALL requests returned four forecasts
   each with HTTP 200 and modelVersion m5-synthetic-d181e6e-v1, degraded=true.
-  The first five requests took 535–584 ms end to end; the sixth took 34 ms.
+  The first five requests took 535â€“584 ms end to end; the sixth took 34 ms.
   Adapter logs confirmed five fallback outcomes and one circuit_open outcome. After restart and the 30-second cooldown, all four forecasts returned version 0.1.0 and degraded=false.
 - The Docker load test completed 3,001 requests at 50 batches/s, p95 74.26 ms, 3,000 successful checks and one failed check. All configured thresholds passed.
 - The Python and backend resilience suites verify the version pin, registry
