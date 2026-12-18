@@ -5,6 +5,8 @@ import '../../../../core/store/app_store.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_snack_bar.dart';
+import '../../../business/presentation/widgets/business_async_state.dart';
+import '../../data/customer_api.dart';
 import '../../domain/models/deal.dart';
 import '../widgets/customer_search_field.dart';
 import '../widgets/deal_card.dart';
@@ -34,21 +36,46 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   String _query = '';
   String _category = 'All';
 
+  static const Map<String, DealCategory> _categoryMap = <String, DealCategory>{
+    'Bakery': DealCategory.bakery,
+    'Meals': DealCategory.meals,
+    'Groceries': DealCategory.groceries,
+    'Desserts': DealCategory.desserts,
+    'Drinks': DealCategory.drinks,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        AppStoreScope.read(context).ensureCustomerDataLoaded();
+      }
+    });
+  }
+
   void _openDeal(Deal deal) {
     Navigator.of(context).pushNamed(AppRoutes.customerProduct, arguments: deal);
   }
 
   @override
   Widget build(BuildContext context) {
-    final List<Deal> deals = AppStoreScope.of(context).deals;
+    final AppStore store = AppStoreScope.of(context);
+    final List<Deal> deals = store.deals;
     final String query = _query.trim().toLowerCase();
+    final DealCategory? category = _categoryMap[_category];
     final List<Deal> filtered = deals
         .where(
           (Deal d) =>
-              d.name.toLowerCase().contains(query) ||
-              d.shop.toLowerCase().contains(query),
+              (category == null || d.category == category) &&
+              (d.name.toLowerCase().contains(query) ||
+                  d.shop.toLowerCase().contains(query)),
         )
         .toList();
+    final List<Deal> almostGone = List<Deal>.of(filtered)
+      ..sort((Deal a, Deal b) => a.left.compareTo(b.left));
+    final String? error = store.dealsError;
+    final bool loading = store.customerLoading && deals.isEmpty;
 
     return SafeArea(
       bottom: false,
@@ -56,65 +83,89 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
-            children: <Widget>[
-              _HomeHeader(
-                onChangeLocation: () =>
-                    showAppSnackBar(context, 'Location picker is coming soon.'),
-                onNotifications: () => Navigator.of(
-                  context,
-                ).pushNamed(AppRoutes.customerNotifications),
-              ),
-              const SizedBox(height: 18),
-              CustomerSearchField(
-                hint: 'Find delicious deals near you...',
-                onChanged: (String value) => setState(() => _query = value),
-              ),
-              const SizedBox(height: 18),
-              _PromoBanner(onTap: widget.onOpenExplore),
-              const SectionTitle(title: 'What are you craving?'),
-              SizedBox(
-                height: 82,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
-                  itemCount: _categories.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 10),
-                  itemBuilder: (BuildContext context, int i) {
-                    final _Category c = _categories[i];
-                    return _CategoryChip(
-                      category: c,
-                      selected: c.label == _category,
-                      onTap: () => setState(() => _category = c.label),
-                    );
-                  },
+          child: RefreshIndicator(
+            color: AppColors.forest,
+            onRefresh: () => store.loadCustomerData(force: true),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
+              children: <Widget>[
+                _HomeHeader(
+                  locationLabel: store.isApiCustomer
+                      ? CustomerApi.defaultAreaLabel
+                      : 'Cluj-Napoca, Romania',
+                  onChangeLocation: () => showAppSnackBar(
+                    context,
+                    'Location picker is coming soon.',
+                  ),
+                  onNotifications: () => Navigator.of(
+                    context,
+                  ).pushNamed(AppRoutes.customerNotifications),
                 ),
-              ),
-              SectionTitle(
-                title: 'Closest to you',
-                showLiveDot: true,
-                actionLabel: 'See all',
-                onAction: widget.onOpenExplore,
-              ),
-              if (deals.isEmpty)
-                const _NoDeals()
-              else ...<Widget>[
-                for (final Deal deal in filtered.take(3)) ...<Widget>[
-                  DealCard(deal: deal, onTap: () => _openDeal(deal)),
-                  const SizedBox(height: 11),
-                ],
+                const SizedBox(height: 18),
+                CustomerSearchField(
+                  hint: 'Find delicious deals near you...',
+                  onChanged: (String value) => setState(() => _query = value),
+                ),
+                const SizedBox(height: 18),
+                _PromoBanner(onTap: widget.onOpenExplore),
+                const SectionTitle(title: 'What are you craving?'),
+                SizedBox(
+                  height: 82,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    clipBehavior: Clip.none,
+                    itemCount: _categories.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (BuildContext context, int i) {
+                      final _Category c = _categories[i];
+                      return _CategoryChip(
+                        category: c,
+                        selected: c.label == _category,
+                        onTap: () => setState(() => _category = c.label),
+                      );
+                    },
+                  ),
+                ),
                 SectionTitle(
-                  title: 'Almost gone!',
+                  title: 'Closest to you',
+                  showLiveDot: true,
                   actionLabel: 'See all',
                   onAction: widget.onOpenExplore,
                 ),
-                for (final Deal deal in deals.skip(1).take(2)) ...<Widget>[
-                  DealCard(deal: deal, onTap: () => _openDeal(deal)),
-                  const SizedBox(height: 10),
+                if (error != null && deals.isEmpty)
+                  BusinessErrorCard(
+                    message: error,
+                    onRetry: () => store.loadCustomerData(force: true),
+                  )
+                else if (loading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: CircularProgressIndicator(color: AppColors.forest),
+                    ),
+                  )
+                else if (filtered.isEmpty)
+                  const _NoDeals()
+                else ...<Widget>[
+                  for (final Deal deal in filtered.take(3)) ...<Widget>[
+                    DealCard(deal: deal, onTap: () => _openDeal(deal)),
+                    const SizedBox(height: 11),
+                  ],
+                  if (filtered.length > 1) ...<Widget>[
+                    SectionTitle(
+                      title: 'Almost gone!',
+                      actionLabel: 'See all',
+                      onAction: widget.onOpenExplore,
+                    ),
+                    for (final Deal deal in almostGone.take(2)) ...<Widget>[
+                      DealCard(deal: deal, onTap: () => _openDeal(deal)),
+                      const SizedBox(height: 10),
+                    ],
+                  ],
                 ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -180,10 +231,12 @@ class _NoDeals extends StatelessWidget {
 
 class _HomeHeader extends StatelessWidget {
   const _HomeHeader({
+    required this.locationLabel,
     required this.onChangeLocation,
     required this.onNotifications,
   });
 
+  final String locationLabel;
   final VoidCallback onChangeLocation;
   final VoidCallback onNotifications;
 
@@ -225,7 +278,7 @@ class _HomeHeader extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    'Cluj-Napoca, Romania',
+                    locationLabel,
                     style: AppTypography.style(
                       size: 12,
                       color: AppColors.muted,

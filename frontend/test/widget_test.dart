@@ -568,7 +568,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('1 × Croissant rescue bag'), findsNothing);
-    await tester.tap(find.text('Completed'));
+    await tester.tap(find.text('Past'));
     await tester.pumpAndSettle();
     expect(find.text('1 × Croissant rescue bag'), findsOneWidget);
     expect(find.text('COLLECTED'), findsWidgets);

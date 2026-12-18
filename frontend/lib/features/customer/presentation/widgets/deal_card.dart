@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_cover_image.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../domain/models/deal.dart';
@@ -44,7 +45,7 @@ class DealCard extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
-                      Image.asset(
+                      AppCoverImage(
                         deal.imageAsset,
                         fit: BoxFit.cover,
                         cacheWidth: 260,

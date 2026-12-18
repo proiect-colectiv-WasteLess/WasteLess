@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/app_cover_image.dart';
 import '../../../../core/store/app_store.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/widgets/app_snack_bar.dart';
+import '../../../business/data/business_api.dart';
 import '../../../business/domain/models/business_order.dart';
+import '../../../business/presentation/widgets/business_async_state.dart';
 import '../widgets/customer_page_header.dart';
 
 enum _OrdersTab { active, completed }
@@ -23,11 +27,23 @@ class _CustomerOrdersPageState extends State<CustomerOrdersPage> {
   _OrdersTab _tab = _OrdersTab.active;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        AppStoreScope.read(context).ensureCustomerDataLoaded();
+      }
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final AppStore store = AppStoreScope.of(context);
+    // Past orders include canceled ones so a refunded order never vanishes.
     final List<BusinessOrder> orders = _tab == _OrdersTab.active
         ? store.activeOrders
-        : store.completedOrders;
+        : store.archivedOrders;
+    final String? error = store.customerOrdersError;
 
     return SafeArea(
       bottom: false,
@@ -35,28 +51,112 @@ class _CustomerOrdersPageState extends State<CustomerOrdersPage> {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 460),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 110),
-            children: <Widget>[
-              const CustomerPageHeader(title: 'My orders'),
-              const SizedBox(height: 16),
-              _Tabs(
-                selected: _tab,
-                onSelected: (_OrdersTab tab) => setState(() => _tab = tab),
-              ),
-              for (final BusinessOrder order in orders) ...<Widget>[
-                _OrderCard(order: order),
-                const SizedBox(height: 12),
+          child: RefreshIndicator(
+            color: AppColors.forest,
+            onRefresh: () => store.loadCustomerData(force: true),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 110),
+              children: <Widget>[
+                const CustomerPageHeader(title: 'My orders'),
+                const SizedBox(height: 16),
+                _Tabs(
+                  selected: _tab,
+                  onSelected: (_OrdersTab tab) => setState(() => _tab = tab),
+                ),
+                if (error != null) ...<Widget>[
+                  BusinessErrorCard(
+                    message: error,
+                    compact: true,
+                    onRetry: () => store.loadCustomerData(force: true),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                for (final BusinessOrder order in orders) ...<Widget>[
+                  _OrderCard(
+                    order: order,
+                    onCancel:
+                        store.isApiCustomer &&
+                            !order.isCompleted &&
+                            !order.isCanceled
+                        ? () => _confirmCancel(order)
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (orders.isEmpty)
+                  store.customerLoading
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 40),
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              color: AppColors.forest,
+                            ),
+                          ),
+                        )
+                      : _EmptyState(tab: _tab)
+                else if (_tab == _OrdersTab.completed)
+                  const _RescueHint(),
               ],
-              if (orders.isEmpty)
-                _EmptyState(tab: _tab)
-              else
-                const _RescueHint(),
-            ],
+            ),
           ),
         ),
       ),
     );
+  }
+}
+
+extension on _CustomerOrdersPageState {
+  Future<void> _confirmCancel(BusinessOrder order) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Text(
+          'Cancel this order?',
+          style: AppTypography.style(size: 17, weight: FontWeight.w800),
+        ),
+        content: Text(
+          'You will be refunded ${order.priceLabel} and the bag goes back on '
+          'sale for someone else to rescue.',
+          style: AppTypography.style(
+            size: 13,
+            height: 1.5,
+            color: AppColors.muted,
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep order'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            child: const Text('Cancel order'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    try {
+      await AppStoreScope.read(context).cancelCustomerOrder(order.id);
+      if (mounted) {
+        showAppSnackBar(context, 'Order canceled. Your refund is on its way.');
+      }
+    } on BusinessApiException catch (error) {
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          error.code == 'ORDER_NOT_CANCELABLE'
+              ? 'Orders can only be canceled before the pickup window starts.'
+              : error.message,
+        );
+      }
+    }
   }
 }
 
@@ -68,7 +168,7 @@ class _Tabs extends StatelessWidget {
 
   static const Map<_OrdersTab, String> _labels = <_OrdersTab, String>{
     _OrdersTab.active: 'Active',
-    _OrdersTab.completed: 'Completed',
+    _OrdersTab.completed: 'Past',
   };
 
   @override
@@ -120,13 +220,18 @@ class _Tabs extends StatelessWidget {
 }
 
 class _OrderCard extends StatelessWidget {
-  const _OrderCard({required this.order});
+  const _OrderCard({required this.order, this.onCancel});
 
   final BusinessOrder order;
 
+  /// Shown as a "Cancel" action on active orders placed through the API.
+  final VoidCallback? onCancel;
+
   @override
   Widget build(BuildContext context) {
-    final bool completed = order.isCompleted;
+    final bool canceled = order.isCanceled;
+    // Canceled orders reuse the archived styling.
+    final bool completed = order.isCompleted || canceled;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -147,7 +252,13 @@ class _OrderCard extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              if (completed)
+              if (canceled)
+                const Icon(
+                  Icons.cancel_rounded,
+                  size: 11,
+                  color: AppColors.danger,
+                )
+              else if (completed)
                 const Icon(
                   Icons.check_circle_rounded,
                   size: 11,
@@ -164,12 +275,20 @@ class _OrderCard extends StatelessWidget {
                 ),
               const SizedBox(width: 5),
               Text(
-                completed ? 'COLLECTED' : 'READY FOR PICKUP',
+                canceled
+                    ? 'CANCELED · REFUNDED'
+                    : completed
+                    ? 'COLLECTED'
+                    : 'READY FOR PICKUP',
                 style: AppTypography.style(
                   size: 9,
                   weight: FontWeight.w800,
                   letterSpacing: 0.6,
-                  color: completed ? AppColors.forest : const Color(0xFF4D8659),
+                  color: canceled
+                      ? AppColors.danger
+                      : completed
+                      ? AppColors.forest
+                      : const Color(0xFF4D8659),
                 ),
               ),
               const Spacer(),
@@ -189,7 +308,7 @@ class _OrderCard extends StatelessWidget {
             children: <Widget>[
               ClipRRect(
                 borderRadius: BorderRadius.circular(13),
-                child: Image.asset(
+                child: AppCoverImage(
                   order.imageAsset,
                   width: 50,
                   height: 50,
@@ -255,7 +374,11 @@ class _OrderCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        completed ? 'Collected' : 'Pickup',
+                        canceled
+                            ? 'Was due'
+                            : completed
+                            ? 'Collected'
+                            : 'Pickup',
                         style: AppTypography.style(
                           size: 9,
                           color: completed
@@ -306,6 +429,24 @@ class _OrderCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              if (onCancel != null) ...<Widget>[
+                TextButton(
+                  onPressed: onCancel,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.danger,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
+                  child: Text(
+                    'Cancel',
+                    style: AppTypography.style(
+                      size: 10.5,
+                      weight: FontWeight.w700,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
               if (!completed)
                 Material(
                   color: AppColors.white,
@@ -436,7 +577,7 @@ class _EmptyState extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            completed ? 'No completed orders yet' : 'No active orders',
+            completed ? 'No past orders yet' : 'No active orders',
             style: AppTypography.style(
               size: 14,
               weight: FontWeight.w800,
@@ -446,7 +587,7 @@ class _EmptyState extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             completed
-                ? 'Validated pickups will be archived here.'
+                ? 'Collected and canceled orders are archived here.'
                 : 'Rescue a deal and it will show up here.',
             textAlign: TextAlign.center,
             style: AppTypography.style(size: 11.5, color: AppColors.muted),

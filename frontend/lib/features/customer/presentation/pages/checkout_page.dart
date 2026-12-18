@@ -6,6 +6,8 @@ import '../../../../core/store/app_store.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/widgets/app_primary_button.dart';
+import '../../../../core/widgets/app_snack_bar.dart';
+import '../../../business/data/business_api.dart';
 import '../../../business/domain/models/business_order.dart';
 import '../../domain/models/deal.dart';
 import '../widgets/customer_page_header.dart';
@@ -25,10 +27,33 @@ class _CheckoutPageState extends State<CheckoutPage> {
   ];
 
   String _method = 'Card';
+  bool _paying = false;
 
-  void _pay() {
-    final BusinessOrder? order = AppStoreScope.read(context).placeBasketOrder();
+  Future<void> _pay() async {
+    if (_paying) {
+      return;
+    }
+    setState(() => _paying = true);
+    final AppStore store = AppStoreScope.read(context);
+    BusinessOrder? order;
+    try {
+      order = await store.placeBasketOrder(paymentMethod: _method);
+    } on BusinessApiException catch (error) {
+      if (mounted) {
+        setState(() => _paying = false);
+        showAppSnackBar(context, error.message);
+      }
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() => _paying = false);
     if (order == null) {
+      showAppSnackBar(
+        context,
+        'This deal is no longer available in that quantity.',
+      );
       return;
     }
     Navigator.of(context).pushNamedAndRemoveUntil(
@@ -118,7 +143,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   AppPrimaryButton(
                     label: 'Pay $total',
                     trailingIcon: Icons.check_rounded,
-                    onPressed: deal == null ? null : _pay,
+                    isLoading: _paying,
+                    onPressed: deal == null || _paying ? null : _pay,
                   ),
                 ],
               ),
