@@ -2,10 +2,14 @@
 
 50 requests/s for 60 s, 50 offers per request.
 
-Local run on Windows 11 with an AMD Ryzen 5 5600X, Python 3.12.16, model 0.1.0 and k6 1.7.0. The Uvicorn service used one OpenMP thread, one OpenBLAS thread and LOG_LEVEL=WARNING. The CI workflow also runs this scenario against the Linux container.
+Verified on 2026-12-18 using the Linux Docker image on Windows 11,
+model 0.1.0, four independent CPU workers, one scoring thread per worker
+and INFO-level structured batch logging. k6 1.6.1 ran on the Windows host
+against the container. All configured k6 thresholds passed. The one rejected
+request is reflected in the reported response checks.
 
 | p50 | p95 | p99 |
 | --- | --- | --- |
-| 9.57 ms | 12.17 ms | 14.97 ms |
+| 28.29 ms | 74.26 ms | 138.38 ms |
 
-Response checks passed: 3001. Failed: 0.
+Response checks passed: 3000. Failed: 1.

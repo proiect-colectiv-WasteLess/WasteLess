@@ -15,7 +15,14 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Histogram,
+    generate_latest,
+    multiprocess,
+)
 from starlette.requests import ClientDisconnect
 
 from .contract import (
@@ -67,9 +74,13 @@ def forecasts(bundle, offers):
 def create_app(loader=load):
     @asynccontextmanager
     async def lifespan(app):
+        logging.basicConfig(
+            level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(message)s"
+        )
         app.state.bundle, app.state.metadata = loader()
         app.state.slots = BoundedSemaphore(4)
-        with ThreadPoolExecutor(max_workers=4) as executor:
+        # A single CPU worker avoids contention between concurrent pandas transforms.
+        with ThreadPoolExecutor(max_workers=1) as executor:
             app.state.executor = executor
             yield
 
@@ -174,20 +185,26 @@ def create_app(loader=load):
             )
             raise HTTPException(503, "Prediction failed") from None
         latency = round((time.perf_counter() - request.state.started) * 1000, 2)
-        for result in results:
+        if LOG.isEnabledFor(logging.INFO):
             LOG.info(
                 json.dumps(
                     {
-                        "event": "prediction",
+                        "event": "prediction_batch",
                         "requestId": request.state.request_id,
-                        "offerHash": hashlib.sha256(
-                            result.offerId.encode()
-                        ).hexdigest(),
-                        "modelVersion": result.modelVersion,
-                        "expectedLeftoverUnits": result.expectedLeftoverUnits,
-                        "unsoldProbability": result.unsoldProbability,
+                        "modelVersion": app.state.metadata["version"],
                         "latencyMs": latency,
                         "degraded": False,
+                        "forecasts": [
+                            {
+                                "offerHash": hashlib.sha256(
+                                    result.offerId.encode()
+                                ).hexdigest(),
+                                "generatedAt": result.generatedAt.isoformat(),
+                                "expectedLeftoverUnits": result.expectedLeftoverUnits,
+                                "unsoldProbability": result.unsoldProbability,
+                            }
+                            for result in results
+                        ],
                     }
                 )
             )
@@ -210,9 +227,13 @@ def create_app(loader=load):
 
     @app.get("/metrics", include_in_schema=False)
     async def metrics():
-        return Response(
-            content=generate_latest(), headers={"content-type": CONTENT_TYPE_LATEST}
-        )
+        if os.getenv("PROMETHEUS_MULTIPROC_DIR"):
+            registry = CollectorRegistry()
+            multiprocess.MultiProcessCollector(registry)
+            data = generate_latest(registry)
+        else:
+            data = generate_latest()
+        return Response(content=data, headers={"content-type": CONTENT_TYPE_LATEST})
 
     return app
 
@@ -223,9 +244,6 @@ app = create_app()
 if __name__ == "__main__":
     import uvicorn
 
-    logging.basicConfig(
-        level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(message)s"
-    )
     uvicorn.run(
         app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")), access_log=False
     )

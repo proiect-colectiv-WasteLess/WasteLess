@@ -1,3 +1,4 @@
+import hashlib
 import json
 import time
 from pathlib import Path
@@ -10,7 +11,13 @@ from fastapi.testclient import TestClient
 from wasteless_ml import baseline
 from wasteless_ml.contract import Offer, Risk, bound_predictions, risk_level
 from wasteless_ml.dataset import add_history, build
-from wasteless_ml.drift import check, monitored_frame, profile
+from wasteless_ml.drift import (
+    check,
+    live_quality,
+    monitored_frame,
+    profile,
+    quality_report,
+)
 from wasteless_ml.features import FEATURES, feature_frame
 from wasteless_ml.registry import Registry, load, promote, rollback
 from wasteless_ml.serve import create_app, forecasts
@@ -221,3 +228,78 @@ def test_rollback_and_duplicate_version(promoted, trained):
     registry.set_pointer("0.2.0", "0.1.0")
     rollback(registry)
     assert load()[1]["version"] == "0.1.0"
+
+
+def test_quality_report_excludes_synthetic_and_invalid_labels(promoted, trained):
+    bundle, _ = promoted
+    _, rows = read_snapshot(trained[0])
+    rows = rows.iloc[:201].copy()
+    alerts = []
+    assert quality_report(rows, bundle, alerts)["rows"] == 0
+    rows.loc[rows.index[:150], "source"] = "real"
+    rows.loc[rows.index[0], "leftover_units"] = -1
+    quality = quality_report(rows, bundle, alerts)
+    assert quality["rows"] == 149
+    assert quality["model"]["rows"] == quality["fallback"]["rows"] == 149
+    assert quality["meanAbsoluteUnitsDifference"] >= 0
+    assert 0 <= quality["meanAbsoluteProbabilityDifference"] <= 1
+
+
+def test_prediction_batch_logging_keeps_identifiers_hashed(client, caplog):
+    offer = dict(sample(), offerId="private-offer-identifier")
+    with caplog.at_level("INFO", logger="wasteless.predictions"):
+        response = client.post("/predict", json={"offers": [offer]})
+    assert response.status_code == 200
+    events = [
+        json.loads(record.message)
+        for record in caplog.records
+        if record.name == "wasteless.predictions"
+    ]
+    batch = next(event for event in events if event["event"] == "prediction_batch")
+    assert batch["modelVersion"] == "0.1.0"
+    assert len(batch["forecasts"]) == 1
+    assert len(batch["forecasts"][0]["offerHash"]) == 64
+    assert "private-offer-identifier" not in json.dumps(events)
+
+
+def test_live_quality_matches_latest_pre_expiry_forecast(trained, tmp_path):
+    _, rows = read_snapshot(trained[0])
+    rows = rows.iloc[:1].copy().assign(source="real")
+    row = rows.iloc[0]
+    key = hashlib.sha256(row.offerId.encode()).hexdigest()
+
+    def event(version, at, units):
+        return dict(
+            event="prediction_batch",
+            modelVersion=version,
+            degraded=False,
+            forecasts=[
+                dict(
+                    offerHash=key,
+                    generatedAt=at.isoformat(),
+                    expectedLeftoverUnits=units,
+                    unsoldProbability=0.5,
+                )
+            ],
+        )
+
+    log = tmp_path / "forecasts.jsonl"
+    log.write_text(
+        "\n".join(
+            json.dumps(item)
+            for item in [
+                event("0.1.0", row.createdAt, 0),
+                event(
+                    "0.1.0",
+                    row.pickupEnd - pd.Timedelta(seconds=1),
+                    float(row.leftover_units),
+                ),
+                event("0.1.0", row.pickupEnd, 0),
+                event("0.2.0", row.pickupEnd - pd.Timedelta(milliseconds=1), 0),
+            ]
+        ),
+        encoding="utf-8",
+    )
+    report = live_quality(rows, log, "0.1.0", [])
+    assert report["rows"] == 1
+    assert report["model"]["MAE"] == 0

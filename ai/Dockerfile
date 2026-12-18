@@ -13,10 +13,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
 WORKDIR /app
 COPY --from=dependencies /app/.venv /app/.venv
 COPY wasteless_ml ./wasteless_ml
-ENV PATH="/app/.venv/bin:$PATH" MODEL_DIR=/models PORT=8000 LOG_LEVEL=INFO \
+ENV PATH="/app/.venv/bin:$PATH" MODEL_DIR=/models PORT=8000 LOG_LEVEL=INFO AI_WORKERS=4 \
     PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 USER 10001:10001
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=15s \
     CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.environ['PORT']+'/health',timeout=2).close()"
-ENTRYPOINT ["python", "-m", "wasteless_ml.serve"]
+ENTRYPOINT ["python", "-m", "wasteless_ml.launch"]

@@ -43,10 +43,19 @@ docker run --rm -p 8000:8000 -v "$PWD/var/registry:/models:ro" wasteless-ai:git-
 k6 run tests/load.js
 ```
 
-The CI image is tagged git-<full commit SHA>. Image size budget is 600 MiB. Model version is independent of the image tag. The container runs as UID 10001 and only needs the artifact mount or registry access. For reduced logging set LOG_LEVEL=WARNING. See [load-report.md](load-report.md) for the recorded run.
+The CI image is tagged git-<full commit SHA>. Image size budget is 600 MiB. Model version is independent of the image tag. The container runs as UID 10001 and only needs the artifact mount or registry access. AI_WORKERS defaults to 4 independent CPU inference workers (one scoring thread each). The launcher pins the same validated version for every worker and combines Prometheus counters and histograms in /metrics. Set AI_WORKERS=1 for a small development machine. For reduced logging set LOG_LEVEL=WARNING. See [load-report.md](load-report.md) for the recorded run.
 
 ## Drift and retraining
 
 Use the daily drift workflow after WAS-90 provides DB_URL_READONLY and the registry is configured. It scores the 14 most recent days of completed offers with the promoted model, writes aggregate reports under var/drift/<version>, and fails the check when alerts fire. GitHub Actions runs scheduled workflows from the default branch. Set AI_DRIFT_ENABLED=true, ARTIFACT_URI, AWS_DEFAULT_REGION and optional S3_ENDPOINT_URL as repository variables. Set DB_URL_READONLY as a secret and configure a runner role or the AI_AWS_ACCESS_KEY_ID and AI_AWS_SECRET_ACCESS_KEY secrets. A failed workflow can notify its owners through GitHub Actions. For downstream fallback cases that the inference service cannot observe, alert on WAS-87's backend metrics.
 
 Drift thresholds are total variation distance ≥ 0.20, null-rate increase ≥ 10 percentage points, under 100 observations per window, or a leftover label outside [0, available stock]. Output distribution is based on recent offers replayed through the current model. Review drift, feature integrity and matured forecast quality before retraining. Re-evaluate after collecting at least 1,000 additional real outcomes, after a confirmed drift alert, or when observed MAE exceeds 2 on a representative recent sample. Promote only after the gate checks pass.
+
+
+For matched live quality, export the service's structured JSON stdout events
+from Platform's private logging storage as JSON Lines, and supply their path
+with `--forecast-log forecasts.jsonl` to the drift command. The report matches
+hashed offer IDs against completed real outcomes, filters the pinned model
+version, ignores post-expiry forecasts and retains the latest forecast per
+offer. No offer or customer identifiers are included in the report. Platform
+can supply this argument in its scheduled job after log storage is available.

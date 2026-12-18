@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -109,6 +110,93 @@ def check(rows, frame, reference):
     }
 
 
+def quality_report(rows, bundle, alerts):
+    from . import baseline
+    from .evaluation import GATES, metrics
+    from .train import score
+
+    # Compare both predictors on the same completed real offers at publication time.
+    real = rows[rows.source.eq("real")] if not rows.empty else rows
+    if not real.empty:
+        valid = real.leftover_units.between(0, real.quantityAvailable)
+        real = real[valid]
+    quality = {"rows": len(real), "mode": "publication-time replay"}
+    if len(real):
+        model = score(bundle, real)
+        fallback = baseline.predict(bundle["baseline"], feature_frame(real))
+        quality.update(
+            model=metrics(real, model),
+            fallback=metrics(real, fallback),
+            meanAbsoluteUnitsDifference=float(np.abs(model[0] - fallback[0]).mean()),
+            meanAbsoluteProbabilityDifference=float(
+                np.abs(model[1] - fallback[1]).mean()
+            ),
+        )
+        if len(real) >= THRESHOLDS["minRows"]:
+            if quality["model"]["MAE"] > GATES["maxMAE"]:
+                alerts.append("real outcome MAE exceeds gate")
+            if quality["model"]["MAE"] > quality["fallback"]["MAE"]:
+                alerts.append("real outcome MAE worse than fallback")
+    return quality
+
+
+def live_quality(rows, log_path, version, alerts):
+    """Match the latest pre-expiry prediction per completed real offer."""
+    from .evaluation import GATES, metrics
+
+    report = {"rows": 0, "mode": "matched live forecasts"}
+    if rows.empty:
+        return report
+    real = rows[
+        rows.source.eq("real") & rows.leftover_units.between(0, rows.quantityAvailable)
+    ].copy()
+    if real.empty:
+        return report
+    real["offerHash"] = real.offerId.map(
+        lambda value: hashlib.sha256(value.encode()).hexdigest()
+    )
+    by_hash = real.set_index("offerHash")
+    latest = {}
+    with log_path.open(encoding="utf-8") as handle:
+        for line in handle:
+            event = json.loads(line)
+            if (
+                event.get("event") != "prediction_batch"
+                or event.get("modelVersion") != version
+                or event.get("degraded")
+            ):
+                continue
+            for forecast in event["forecasts"]:
+                key = forecast["offerHash"]
+                if key not in by_hash.index:
+                    continue
+                generated = pd.Timestamp(forecast["generatedAt"])
+                if generated >= by_hash.loc[key, "pickupEnd"]:
+                    continue
+                if key not in latest or generated > latest[key][0]:
+                    latest[key] = (generated, forecast)
+    if not latest:
+        return report
+    matched = by_hash.loc[list(latest)]
+    predictions = [entry[1] for entry in latest.values()]
+    report.update(
+        rows=len(matched),
+        model=metrics(
+            matched,
+            (
+                np.asarray([item["expectedLeftoverUnits"] for item in predictions]),
+                np.asarray([item["unsoldProbability"] for item in predictions]),
+            ),
+        ),
+    )
+    if (
+        len(matched) >= THRESHOLDS["minRows"]
+        and report["model"]["MAE"] > GATES["maxMAE"]
+    ):
+        alerts.append("matched live forecast MAE exceeds gate")
+    return report
+
+
 if __name__ == "__main__":
     from datetime import UTC, datetime
 
@@ -120,6 +208,7 @@ if __name__ == "__main__":
     parser.add_argument("snapshot", type=Path, nargs="?")
     parser.add_argument("--database", action="store_true")
     parser.add_argument("--window-days", type=int)
+    parser.add_argument("--forecast-log", type=Path)
     args = parser.parse_args()
     if args.database == bool(args.snapshot):
         parser.error("Provide a snapshot or --database")
@@ -143,6 +232,11 @@ if __name__ == "__main__":
     )
     report = check(rows, observed, metadata["driftReference"])
     report["modelVersion"] = version
+    report["quality"] = quality_report(rows, bundle, report["alerts"])
+    if args.forecast_log:
+        report["liveQuality"] = live_quality(
+            rows, args.forecast_log, version, report["alerts"]
+        )
     output = Path("var/drift") / version / f"{datetime.now(UTC):%Y%m%dT%H%M%S%f}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2), encoding="utf-8")

@@ -1,6 +1,6 @@
 # Business offer predictions â€” WAS-87, WAS-88, WAS-89
 
-This implements B15â€“B17 against the AI owner's M1/M5/M9 contract at commit `d181e6e8e5bd415fb5dec49c0d095ef249623d79` on `adela/was-74-86-ml`. The backend accepts that wire format; this does not assert Platform approval, model promotion or production readiness of a synthetic model. It does not merge or modify the AI owner's source. Predictions forecast unsold units only and never recommend prices or discounts.
+This implements B15â€“B17 against the AI owner's M1/M5/M9 contract at commit `d181e6e8e5bd415fb5dec49c0d095ef249623d79` on `adela/was-74-86-ml`. The backend accepts that wire format; this does not assert Platform approval, model promotion or production readiness of a synthetic model. The AI service source is included in the repository under ai/. Predictions forecast unsold units only and never recommend prices or discounts.
 
 ## Resources and access
 
@@ -43,3 +43,83 @@ The script writes only the small backend coefficient table, provenance and parit
 Run `./mvnw verify`: real PostGIS/Flyway suites, price snapshot/concurrency, WireMock success/timeout/500/malformed/version/bounds tests, circuit recovery, TTL/stock/business cache separation, request coalescing, PII exclusion, Python/Java parity and exact prediction resource contract/ownership. CI also builds and scans the image. No AI process or model binary is needed by these tests.
 
 The account/security implementation from PR #9 is integrated from main, and real registration/JWT-to-catalog behavior is covered by `AuthenticatedCatalogIT`. P27 still owns running the model container and configuring its registry/model artifact. Production credentials, S3 connectivity, model promotion and team signoffs require the respective owners. These external operations are not simulated or marked complete by the backend commits. The unified production YAML preserves both MAIL_FROM and S3 storage configuration; `ProductionMailConfigurationTest` verifies the SMTP sender resolves from that YAML without sending real mail.
+
+## Local AI container (WAS-115–118)
+
+See [AI runbook](../../ai/docs/runbook.md) and [model card](../../ai/docs/model-card.md).
+From the repository root, train a synthetic development candidate and promote it:
+
+```sh
+cd ai
+uv sync --locked --python 3.12.16
+make lint test train
+uv run --locked python -m wasteless_ml.registry promote var/candidates/0.1.0
+cd ..
+docker compose --profile ai up --build -d prediction
+curl http://localhost:8000/health
+curl http://localhost:8000/model-info
+```
+
+Set PREDICTIONS_ENABLED=true in the local environment and start the backend with
+docker compose up --build -d backend. PREDICTION_MODEL_VERSION must match the
+registry model version and /model-info. The backend uses http://prediction:8000.
+The model is mounted read-only and can be replaced without an image rebuild.
+
+For rollback to the bundled M5 table, set PREDICTIONS_ENABLED=false and recreate
+the backend container. This produces a degraded HTTP 200 forecast with the
+configured fallback version. To restore remote scoring, re-enable the flag and
+recreate the backend after confirming /health and /model-info. For a previous
+ML release, use the registry rollback command and change the pinned version in
+both services before recreating them.
+
+For the degradation drill, request the authenticated business predictions
+endpoint with active offers, then stop prediction and repeat requests with
+different uncached offers until the circuit opens. Check HTTP 200, degraded=true
+and the fallback version. Restart prediction and verify recovery after 30 seconds.
+The automated `PredictionResilienceTest` verifies success, timeout, circuit-open
+and fallback within the backend request budget.
+
+### Monitoring handoff
+
+The backend emits one structured prediction_request event for each remote batch
+attempt or circuit rejection. Aggregate these logs over five-minute windows.
+Platform can scrape the AI service's /metrics on its internal network. The Docker default uses four CPU workers and exports their combined counters and histograms.
+
+| Signal | Proposed alert threshold |
+| --- | --- |
+| Backend prediction latency p95 | > 500 ms |
+| Backend degraded ratio (degraded batches / total logged batches) | > 5% for 15 minutes |
+| Circuit open | any circuit_open outcome for 5 minutes |
+| AI service latency p95 | > 100 ms |
+| Real outcome MAE (minimum 100 completed offers) | > 2 units or worse than M5 |
+
+The daily AI drift workflow publishes an aggregate quality report with model
+and fallback metrics against completed real outcomes from the analytics view.
+It also records mean absolute differences between their predictions. This
+publication-time replay requires no live customer data and measures historical
+forecast quality. The same report accepts --forecast-log with the private inference JSON Lines export and evaluates matched live forecasts against mature outcomes when Platform provides that history. A workflow failure is the alert hook
+for Platform, and the uploaded report contains the threshold breaches.
+
+
+### Development verification, 2026-12-18
+
+The isolated Docker Compose project used model 0.1.0, Python 3.12.16 and
+a synthetic dataset with 6,000 offers. All seven promotion checks passed
+on the time-based holdout (MAE 1.1196, AUC 0.8750, ECE 0.0384).
+
+- Dataset SHA-256: `57c22446034d338f826ecbefe96681cc33f344948f5872d0315c216eea41b306`.
+- Model SHA-256: `07d9112d095a179a2bd59a90ded90f8bfe1ae056edb20e92704a1e262ef31d73`.
+- The authenticated demo business returned two active forecasts with HTTP 200,
+  modelVersion 0.1.0 and degraded=false.
+- After stopping prediction, six uncached ALL requests returned four forecasts
+  each with HTTP 200 and modelVersion m5-synthetic-d181e6e-v1, degraded=true.
+  The first five requests took 535–584 ms end to end; the sixth took 34 ms.
+  Adapter logs confirmed five fallback outcomes and one circuit_open outcome. After restart and the 30-second cooldown, all four forecasts returned version 0.1.0 and degraded=false.
+- The Docker load test completed 3,001 requests at 50 batches/s, p95 74.26 ms, 3,000 successful checks and one failed check. All configured thresholds passed.
+- The Python and backend resilience suites verify the version pin, registry
+  rollback, timeout, circuit recovery and the published fallback table.
+
+The promoted synthetic artifact is for development. The analytics view,
+registry and telemetry storage for staging must be provisioned by Platform
+before running the scheduled real-outcome quality report or approving a
+production model.
