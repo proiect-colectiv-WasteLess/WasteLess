@@ -19,7 +19,10 @@ class PlatformIT extends PostgisIntegrationTest {
   @Test
   void migratesEmptyDatabaseAndValidatesChecksums() {
     flyway.validate();
-    assertThat(flyway.info().applied()).hasSize(8);
+    assertThat(flyway.info().pending()).isEmpty();
+    assertThat(flyway.info().applied())
+        .extracting(migration -> migration.getScript())
+        .contains("V9__ml_publication_snapshots.sql");
     assertThat(jdbc.queryForObject("select PostGIS_Version()", String.class)).isNotBlank();
     assertThat(
             jdbc.queryForObject(

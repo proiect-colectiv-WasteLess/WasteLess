@@ -64,6 +64,11 @@ pending team retention approval, and access/incident audit per team policy.
 | DatabaseUnavailable | Hikari pool saturated with pending connections | Check pg_stat_activity, connection budget and locks |
 | DiskHigh | >80% disk used for 5 min | Check WAL, backups and table/index growth; provision capacity |
 
+The [daily AI report](../../ai/docs/runbook.md#drift-and-retraining) records
+drift, parity against the heuristic and matched live quality when the private
+forecast export is configured. An alert threshold breach fails the workflow and
+the report remains available by model version in its artifacts.
+
 Provision an Alertmanager receiver for the team's authorized on-call rotation
 before relying on notifications. Add node_exporter from the target host to the
 Prometheus scrape configuration for disk metrics. Local rule tests establish

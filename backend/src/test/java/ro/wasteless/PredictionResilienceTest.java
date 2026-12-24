@@ -7,9 +7,7 @@ import static org.mockito.Mockito.*;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.io.IOException;
 import java.math.BigDecimal;
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -20,6 +18,7 @@ import org.junit.jupiter.api.*;
 import org.springframework.core.io.DefaultResourceLoader;
 import ro.wasteless.common.port.SalesPredictionPort.*;
 import ro.wasteless.offer.prediction.*;
+import ro.wasteless.support.PredictionHttpFixtures;
 import tools.jackson.databind.json.JsonMapper;
 
 class PredictionResilienceTest {
@@ -31,27 +30,11 @@ class PredictionResilienceTest {
   SimpleMeterRegistry metrics;
   ScoringOffer offer;
 
-  @BeforeAll
-  static void warmUpHttpStack() {
-    // The adapter enforces a 500 ms production budget. On a cold JVM the first request
-    // spends most of it loading the JDK HTTP client, which made the strict request-count
-    // assertions flaky; a refused local connection warms the stack without a server.
-    try {
-      HttpClient.newHttpClient()
-          .send(
-              HttpRequest.newBuilder(URI.create("http://127.0.0.1:1/")).build(),
-              HttpResponse.BodyHandlers.discarding());
-    } catch (IOException ignored) {
-      // Connection refused is expected here.
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-    }
-  }
-
   @BeforeEach
-  void setup() {
+  void setup() throws Exception {
     server = new WireMockServer(options().dynamicPort());
     server.start();
+    PredictionHttpFixtures.warmUp(server);
     clock = new MutableClock(Instant.parse("2026-12-04T12:00:00Z"));
     metrics = new SimpleMeterRegistry();
     offer =

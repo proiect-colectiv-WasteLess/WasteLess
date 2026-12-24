@@ -4,7 +4,7 @@ WAS-74 and WAS-82 define the scoring API for WAS-87 and WAS-88. The risk thresho
 
 ## Target and data cutoff
 
-Predict remaining sellable units at pickup end and the probability that the count is positive. The canonical training grain is one snapshot per offer at publication. At that time available quantity equals initial quantity. The API also accepts later snapshots. Predictions at later times are clipped to then-current stock, but their accuracy needs separate validation with production snapshots. Zero stock yields zero units and zero probability. At or after pickup end, current stock is the observed outcome and inference returns it with probability 0 or 1.
+Predict remaining sellable units at pickup end and the probability that the count is positive. The canonical training grain is one snapshot per offer at first publication. The analytics migration freezes price, category, stock and pickup times at that point. The dataset includes mature offers with a captured publication and a stable pickup window and stock allocation. Later API snapshots are clipped to then-current stock and need separate accuracy validation with matched live outcomes. Zero stock yields zero units and zero probability. At or after pickup end, inference returns current stock and a probability of 0 or 1.
 
 Use only offer data known at scoredAt. All times contain an offset. Calendar transformations use UTC. Historical aggregates are optional and, if supplied, must use only offers ending strictly before scoredAt. The request excludes customer data, titles and free-text notes.
 
