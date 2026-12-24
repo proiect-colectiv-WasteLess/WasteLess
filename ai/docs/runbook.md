@@ -15,7 +15,7 @@ uv run --locked python -m wasteless_ml.train --version 0.2.0 --snapshot var/data
 uv run --locked python -m wasteless_ml.report var/candidates/0.2.0 var/datasets/HASH.parquet
 ```
 
-Skip --compare-promoted for the first candidate. The dataset command reads only ml.v_offer_outcomes in a read-only transaction. It expects offer_id, business_id, category, price, original_price, quantity_total, created_at, pickup_start, pickup_end and leftover_units. WAS-90 owns the view and credentials. The dataset builds a hash-named Parquet and JSON dataset card. Store both files under the same hash in private artifact storage for reproduction. Never publish datasets, credentials, or model binaries in Git. S3 or MinIO can receive these snapshots with --upload-uri s3://bucket/prefix.
+Skip --compare-promoted for the first candidate. The dataset command reads only `ml.v_offer_publication_outcomes` in a read-only transaction. This view joins frozen publication inputs with the pickup-end labels from `ml.v_offer_outcomes`. Publication snapshots start when migration V9 runs. Existing offers contribute once a first publication is captured, and changes to either pickup time or total stock exclude the offer from this dataset. Provision the connection as described in the [database guide](../../backend/docs/database.md). The dataset builds a hash-named Parquet and JSON dataset card. Store both files under the same hash in private artifact storage for reproduction. S3 or MinIO can receive these snapshots with --upload-uri s3://bucket/prefix.
 
 The synthetic generator covers seeded variation in discount, category, stock, pickup duration, weekday/hour and business size. Labels follow stock at end of pickup, and source is preserved. Use synthetic results as a cold-start smoke check. Review real test results before first production promotion.
 
@@ -53,9 +53,11 @@ Drift thresholds are total variation distance ≥ 0.20, null-rate increase ≥ 1
 
 
 For matched live quality, export the service's structured JSON stdout events
-from Platform's private logging storage as JSON Lines, and supply their path
-with `--forecast-log forecasts.jsonl` to the drift command. The report matches
+from Platform's private logging storage as JSON Lines. Set `AI_FORECAST_LOG_URI`
+to the private S3 object for the scheduled workflow and grant the runner read access.
+For a local run, pass `--forecast-log forecasts.jsonl` to the drift command. The report matches
 hashed offer IDs against completed real outcomes, filters the pinned model
 version, ignores post-expiry forecasts and retains the latest forecast per
-offer. No offer or customer identifiers are included in the report. Platform
-can supply this argument in its scheduled job after log storage is available.
+offer. The report contains aggregate metrics and match counts. A configured
+export with fewer than 100 matched offers triggers a coverage alert. Refresh
+the export before the daily workflow runs and include the full maturity window.

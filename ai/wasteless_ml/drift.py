@@ -237,6 +237,8 @@ if __name__ == "__main__":
         report["liveQuality"] = live_quality(
             rows, args.forecast_log, version, report["alerts"]
         )
+        if report["liveQuality"]["rows"] < THRESHOLDS["minRows"]:
+            report["alerts"].append("too few matched live forecasts")
     output = Path("var/drift") / version / f"{datetime.now(UTC):%Y%m%dT%H%M%S%f}.json"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2), encoding="utf-8")

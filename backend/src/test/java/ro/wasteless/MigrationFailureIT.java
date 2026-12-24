@@ -45,14 +45,15 @@ class MigrationFailureIT {
               "V5__order_indexes.sql",
               "V6__four_digit_pickup_codes.sql",
               "V7__ml_analytics.sql",
-              "V8__platform_query_indexes.sql");
-      Files.writeString(directory.resolve("V9__deliberately_broken.sql"), "THIS IS NOT SQL;");
+              "V8__platform_query_indexes.sql",
+              "V9__ml_publication_snapshots.sql");
+      Files.writeString(directory.resolve("V10__deliberately_broken.sql"), "THIS IS NOT SQL;");
       var broken =
           Flyway.configure()
               .dataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword())
               .locations("classpath:db/migration", "filesystem:" + directory)
               .load();
-      assertThatThrownBy(broken::migrate).hasStackTraceContaining("V9__deliberately_broken.sql");
+      assertThatThrownBy(broken::migrate).hasStackTraceContaining("V10__deliberately_broken.sql");
     }
   }
 }

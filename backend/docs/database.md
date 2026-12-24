@@ -28,7 +28,7 @@ erDiagram
 
 snake_case; UUID primary keys default to gen_random_uuid(); timestamptz UTC; money numeric(10,2), EUR currency char(3); created_at/updated_at; optimistic version bigint on mutable aggregates. JPA entities use ddl-auto=validate. Services update updated_at through auditing; direct SQL writers must set it explicitly.
 
-One linear stream in src/main/resources/db/migration: V1 identity, V2 catalog, V3 ordering/payments, V4 geo/text indexes, V5 order indexes, V6 four-digit pickup codes, V7 ML analytics, V8 platform query indexes. Ticket version ranges are planning guidance; actual files use consecutive delivery order. Never edit an applied migration, including during review after deployment: add a forward fix. CI rejects changes/deletions to migrations present in its base commit. Expand/contract destructive changes across releases.
+One linear stream in src/main/resources/db/migration: V1 identity, V2 catalog, V3 ordering/payments, V4 geo/text indexes, V5 order indexes, V6 four-digit pickup codes, V7 ML analytics, V8 platform query indexes and V9 ML publication snapshots. Use a new version for forward fixes. CI rejects changes to migrations present in its base commit.
 
 Users, businesses and offers are soft deleted by setting deleted_at (and appropriate status); normal queries must exclude them. Soft deletion does not null orders.offer_id; order snapshots remain authoritative. Hard offer deletion sets offer_id to null. Financial records use restrictive foreign keys and are never cascade deleted. Identity tokens cascade only on hard user deletion. P18 implements anonymization later.
 
@@ -64,9 +64,15 @@ The integration test executes SELECT as ml_reader.
 - v_business_sell_through reports trailing 90-day category/hour aggregates.
   This view describes current rolling history only. Training must use mature
   rows strictly before each scoring timestamp.
+- v_offer_publication_outcomes, added in V9, joins the expiry outcome to the
+  original price, category, stock and pickup times captured at first publication.
+  The view excludes offers with a later pickup-window or total-stock change.
+  It starts collecting at migration time and has no backfill for offers already
+  published.
 
-The views contain no user/email/address/card data and ml_reader cannot SELECT
-the underlying tables or expiry snapshots. The role itself cannot log in. A dedicated scratch login with this membership successfully built a Parquet dataset from 30 synthetic mature offer rows via the read-only Python extractor; 28 rows remained after time-split gaps (17 train, 5 validation, 6 test).
+The views contain no user, email, address or card data. The dedicated login
+inherits read access to the views. The underlying application tables and both
+snapshot tables require separate privileges.
 See [AI runbook](../../ai/docs/runbook.md) for extracting snapshots.
 
 ## Operations and retention
