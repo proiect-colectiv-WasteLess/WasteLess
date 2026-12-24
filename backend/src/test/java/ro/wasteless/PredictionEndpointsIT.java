@@ -53,6 +53,7 @@ class PredictionEndpointsIT extends PostgisIntegrationTest {
   @BeforeEach
   void setup() throws Exception {
     MODEL.resetAll();
+    PredictionHttpFixtures.warmUp(MODEL);
     mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     var fixtures = new Fixtures(jdbc);
     owner = fixtures.user();
