@@ -19,6 +19,7 @@ from prometheus_client import (
     CONTENT_TYPE_LATEST,
     CollectorRegistry,
     Counter,
+    Gauge,
     Histogram,
     generate_latest,
     multiprocess,
@@ -40,6 +41,12 @@ from .train import score
 LOG = logging.getLogger("wasteless.predictions")
 REQUESTS = Counter("wasteless_prediction_requests", "Inference requests", ["outcome"])
 LATENCY = Histogram("wasteless_prediction_latency_seconds", "Inference request latency")
+MODEL_VERSION = Gauge(
+    "wasteless_prediction_model_version",
+    "Loaded model version",
+    ["version"],
+    multiprocess_mode="livemax",
+)
 FALLBACKS = Counter(
     "wasteless_prediction_fallback_requests",
     "Requests requiring caller-side fallback due to inference failures",
@@ -78,6 +85,7 @@ def create_app(loader=load):
             level=os.getenv("LOG_LEVEL", "INFO").upper(), format="%(message)s"
         )
         app.state.bundle, app.state.metadata = loader()
+        MODEL_VERSION.labels(app.state.metadata["version"]).set(1)
         app.state.slots = BoundedSemaphore(4)
         # A single CPU worker avoids contention between concurrent pandas transforms.
         with ThreadPoolExecutor(max_workers=1) as executor:

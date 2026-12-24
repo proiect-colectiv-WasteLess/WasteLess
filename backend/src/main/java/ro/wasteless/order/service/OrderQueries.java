@@ -41,7 +41,8 @@ public class OrderQueries {
         status == null
             ? orders.findByCustomerUserId(user, paging)
             : orders.findByCustomerUserIdAndStatus(user, status, paging);
-    return PageResponse.from(result.map(views::view));
+    var responses = views.pageViews(result.getContent());
+    return PageResponse.from(result.map(order -> responses.get(order.id)));
   }
 
   @PreAuthorize("hasRole('CLIENT')")

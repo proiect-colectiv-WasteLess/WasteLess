@@ -1,7 +1,8 @@
 {
   "info": {
-    "name": "WasteLess smoke (foundation + future feature calls)",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    "name": "WasteLess dev smoke",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Run against an isolated seeded dev backend. Set password to the documented dev account password. Cancel only orders created during the smoke."
   },
   "variable": [
     {
@@ -9,15 +10,31 @@
       "value": "http://localhost:8080"
     },
     {
-      "key": "token",
-      "value": ""
-    },
-    {
       "key": "email",
       "value": "noa@wasteless.app"
     },
     {
+      "key": "businessEmail",
+      "value": "freshbakery@wasteless.app"
+    },
+    {
       "key": "password",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "tokenRefresh",
+      "value": ""
+    },
+    {
+      "key": "businessToken",
+      "value": ""
+    },
+    {
+      "key": "businessTokenRefresh",
       "value": ""
     },
     {
@@ -25,8 +42,8 @@
       "value": ""
     },
     {
-      "key": "idempotencyKey",
-      "value": "{{$guid}}"
+      "key": "orderId",
+      "value": ""
     }
   ],
   "item": [
@@ -34,39 +51,18 @@
       "name": "Readiness",
       "request": {
         "method": "GET",
-        "header": [
-          {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Idempotency-Key",
-            "value": "{{idempotencyKey}}"
-          }
-        ],
+        "header": [],
         "url": "{{baseUrl}}/actuator/health/readiness"
       }
     },
     {
-      "name": "Login (requires A endpoints and P15 seeds)",
+      "name": "Client login",
       "request": {
         "method": "POST",
         "header": [
           {
-            "key": "Authorization",
-            "value": "Bearer {{token}}"
-          },
-          {
             "key": "Content-Type",
             "value": "application/json"
-          },
-          {
-            "key": "Idempotency-Key",
-            "value": "{{idempotencyKey}}"
           }
         ],
         "url": "{{baseUrl}}/api/v1/auth/login",
@@ -80,35 +76,63 @@
           "listen": "test",
           "script": {
             "exec": [
-              "if (pm.response.code === 200) { const data = pm.response.json(); if (data.accessToken) pm.collectionVariables.set(\"token\", data.accessToken); }"
+              "pm.test('login succeeded', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) { pm.collectionVariables.set('token', pm.response.json().accessToken); pm.collectionVariables.set('tokenRefresh', pm.response.json().refreshToken); }"
             ]
           }
         }
       ]
     },
     {
-      "name": "Nearby (requires B)",
+      "name": "Current user",
       "request": {
         "method": "GET",
         "header": [
           {
             "key": "Authorization",
             "value": "Bearer {{token}}"
-          },
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "Idempotency-Key",
-            "value": "{{idempotencyKey}}"
           }
         ],
-        "url": "{{baseUrl}}/api/v1/offers/nearby?lat=44.4268&lng=26.1025&radiusKm=5"
+        "url": "{{baseUrl}}/api/v1/users/me"
       }
     },
     {
-      "name": "Place order (requires C)",
+      "name": "Categories",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/categories"
+      }
+    },
+    {
+      "name": "Nearby deals",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/offers/nearby?latitude=44.4268&longitude=26.1025&radiusKm=5"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('nearby succeeded', () => pm.response.to.have.status(200));",
+              "const deals = pm.response.json().content; if (deals?.length) pm.collectionVariables.set('offerId', deals[0].id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Deal detail",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/v1/offers/{{offerId}}"
+      }
+    },
+    {
+      "name": "Place order",
       "request": {
         "method": "POST",
         "header": [
@@ -122,7 +146,7 @@
           },
           {
             "key": "Idempotency-Key",
-            "value": "{{idempotencyKey}}"
+            "value": "{{$guid}}"
           }
         ],
         "url": "{{baseUrl}}/api/v1/orders",
@@ -130,6 +154,174 @@
           "mode": "raw",
           "raw": "{\"offerId\": \"{{offerId}}\", \"quantity\": 1, \"paymentMethod\": \"CARD\"}"
         }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('order created', () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) pm.collectionVariables.set('orderId', pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Customer orders",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/orders"
+      }
+    },
+    {
+      "name": "Cancel order",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{$guid}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/orders/{{orderId}}/cancel",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"reason\": \"Smoke test\"}"
+        }
+      }
+    },
+    {
+      "name": "Customer impact",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/users/me/impact"
+      }
+    },
+    {
+      "name": "Business login",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\": \"{{businessEmail}}\", \"password\": \"{{password}}\"}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('login succeeded', () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) { pm.collectionVariables.set('businessToken', pm.response.json().accessToken); pm.collectionVariables.set('businessTokenRefresh', pm.response.json().refreshToken); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Business profile",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{businessToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/businesses/me"
+      }
+    },
+    {
+      "name": "Business locations",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{businessToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/businesses/me/locations"
+      }
+    },
+    {
+      "name": "Business offers",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{businessToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/businesses/me/offers?status=ALL"
+      }
+    },
+    {
+      "name": "Business predictions",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{businessToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/businesses/me/offers/predictions"
+      }
+    },
+    {
+      "name": "Business orders",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{businessToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/businesses/me/orders"
+      }
+    },
+    {
+      "name": "Business dashboard",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{businessToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/businesses/me/dashboard"
       }
     }
   ]

@@ -6,27 +6,29 @@ import java.nio.file.*;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import ro.wasteless.support.PostgisIntegrationTest;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
-class MigrationFailureIT extends PostgisIntegrationTest {
+class MigrationFailureIT {
   @TempDir Path directory;
 
   @Test
   void brokenMigrationIsIdentifiedAndBaselineUpgradeWorks() throws Exception {
-    String schema = "migration_" + java.util.UUID.randomUUID().toString().replace("-", "");
-    var first =
-        Flyway.configure()
-            .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
-            .schemas(schema)
-            .locations("classpath:db/migration")
-            .target("2")
-            .load();
-    try {
+    try (var db =
+        new PostgreSQLContainer(
+            DockerImageName.parse("postgis/postgis:16-3.4")
+                .asCompatibleSubstituteFor("postgres"))) {
+      db.start();
+      var first =
+          Flyway.configure()
+              .dataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword())
+              .locations("classpath:db/migration")
+              .target("2")
+              .load();
       first.migrate();
       var upgrade =
           Flyway.configure()
-              .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
-              .schemas(schema)
+              .dataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword())
               .locations("classpath:db/migration")
               .load();
       upgrade.migrate();
@@ -41,22 +43,16 @@ class MigrationFailureIT extends PostgisIntegrationTest {
               "V3__orders_payments.sql",
               "V4__search_indexes.sql",
               "V5__order_indexes.sql",
-              "V6__four_digit_pickup_codes.sql");
-      Files.writeString(directory.resolve("V7__deliberately_broken.sql"), "THIS IS NOT SQL;");
+              "V6__four_digit_pickup_codes.sql",
+              "V7__ml_analytics.sql",
+              "V8__platform_query_indexes.sql");
+      Files.writeString(directory.resolve("V9__deliberately_broken.sql"), "THIS IS NOT SQL;");
       var broken =
           Flyway.configure()
-              .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
-              .schemas(schema)
+              .dataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword())
               .locations("classpath:db/migration", "filesystem:" + directory)
               .load();
-      assertThatThrownBy(broken::migrate).hasStackTraceContaining("V7__deliberately_broken.sql");
-    } finally {
-      Flyway.configure()
-          .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
-          .schemas(schema)
-          .cleanDisabled(false)
-          .load()
-          .clean();
+      assertThatThrownBy(broken::migrate).hasStackTraceContaining("V9__deliberately_broken.sql");
     }
   }
 }

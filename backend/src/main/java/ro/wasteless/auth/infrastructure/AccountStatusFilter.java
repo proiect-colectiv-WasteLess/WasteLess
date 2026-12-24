@@ -39,6 +39,11 @@ final class AccountStatusFilter extends OncePerRequestFilter {
         SecurityProblems.write(response, mapper, 401, "Authentication required");
         return;
       }
+      request.setAttribute("authenticatedUserId", jwt.getName());
+      try (var ignored = org.slf4j.MDC.putCloseable("userId", jwt.getName())) {
+        chain.doFilter(request, response);
+      }
+      return;
     }
     chain.doFilter(request, response);
   }

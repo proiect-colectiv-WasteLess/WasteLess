@@ -30,8 +30,15 @@ public class BusinessOrderQueries {
         status == null
             ? orders.findByBusinessId(id, paging)
             : orders.findByBusinessIdAndStatus(id, status, paging);
+    var responses = views.pageViews(result.getContent());
+    var customers =
+        business.customerNames(
+            result.getContent().stream().map(order -> order.customerUserId).distinct().toList());
     return PageResponse.from(
         result.map(
-            o -> BusinessOrderResponse.of(views.view(o), business.customerName(o.customerUserId))));
+            order ->
+                BusinessOrderResponse.of(
+                    responses.get(order.id),
+                    customers.getOrDefault(order.customerUserId, "Customer"))));
   }
 }

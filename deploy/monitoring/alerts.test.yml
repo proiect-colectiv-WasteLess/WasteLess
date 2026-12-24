@@ -1,0 +1,30 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: refunds_failed
+        values: "1 1 1"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: RefundFailed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Outstanding failed refund"
+              runbook: "backend/docs/operations.md#alerts"
+  - interval: 1m
+    input_series:
+      - series: 'predictions_requests_total{outcome="success"}'
+        values: "0+8x10"
+      - series: 'predictions_requests_total{outcome="fallback"}'
+        values: "0+2x10"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: PredictionDegraded
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Prediction fallback > 10%"
+              runbook: "backend/docs/operations.md#alerts"

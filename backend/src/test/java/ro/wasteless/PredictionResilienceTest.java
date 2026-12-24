@@ -3,6 +3,7 @@ package ro.wasteless;
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -207,7 +208,7 @@ class PredictionResilienceTest {
   }
 
   @Test
-  void malformedMissingWrongVersionOutOfBoundsAndWrongRiskDegrade() {
+  void malformedMissingWrongVersionOutOfBoundsAndWrongRiskDegrade() throws Exception {
     for (String body :
         List.of(
             "not json",
@@ -219,11 +220,35 @@ class PredictionResilienceTest {
             response(offer, "0.1.0").replace("\"riskLevel\":\"LOW\"", "\"riskLevel\":\"HIGH\""),
             response(offer, "0.1.0")
                 .replace(offer.offerId().toString(), UUID.randomUUID().toString()))) {
-      server.resetAll();
-      client = client(true, 500, 500);
-      server.stubFor(post(urlEqualTo("/predict")).willReturn(okJson(body)));
-      assertFallback(client.forecastsFor(business, List.of(offer)));
-      server.verify(1, postRequestedFor(urlEqualTo("/predict")));
+      var config =
+          new PredictionSettings(
+              true,
+              server.baseUrl(),
+              500,
+              300,
+              500,
+              2,
+              30,
+              "0.1.0",
+              "classpath:prediction/fallback-v1.json",
+              "m5-synthetic-d181e6e-v1");
+      var http = mock(HttpClient.class);
+      @SuppressWarnings("unchecked")
+      HttpResponse<byte[]> response = mock(HttpResponse.class);
+      when(response.statusCode()).thenReturn(200);
+      when(response.body()).thenReturn(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      when(http.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+          .thenReturn(response);
+      var adapter =
+          new ResilientPredictionAdapter(
+              config,
+              new HeuristicPredictor(config, new DefaultResourceLoader(), mapper, clock),
+              mapper,
+              clock,
+              metrics,
+              http);
+      assertFallback(adapter.forecastsFor(business, List.of(offer)));
+      verify(http, times(1)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
     }
   }
 

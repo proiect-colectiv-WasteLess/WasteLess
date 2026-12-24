@@ -60,23 +60,39 @@ public class ResilientPredictionAdapter implements SalesPredictionPort {
   private Instant openUntil;
   private boolean probeRunning;
 
+  @org.springframework.beans.factory.annotation.Autowired
   public ResilientPredictionAdapter(
       PredictionSettings settings,
       HeuristicPredictor fallback,
       JsonMapper mapper,
       Clock clock,
       MeterRegistry metrics) {
+    this(
+        settings,
+        fallback,
+        mapper,
+        clock,
+        metrics,
+        HttpClient.newBuilder()
+            .connectTimeout(Duration.ofMillis(settings.timeoutMs()))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build());
+  }
+
+  public ResilientPredictionAdapter(
+      PredictionSettings settings,
+      HeuristicPredictor fallback,
+      JsonMapper mapper,
+      Clock clock,
+      MeterRegistry metrics,
+      HttpClient http) {
     this.settings = settings;
     this.fallback = fallback;
     this.mapper = mapper;
     this.clock = clock;
     this.metrics = metrics;
+    this.http = http;
     endpoint = URI.create(settings.serviceUrl().replaceAll("/+$", "") + "/predict");
-    http =
-        HttpClient.newBuilder()
-            .connectTimeout(Duration.ofMillis(settings.timeoutMs()))
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build();
   }
 
   @Override

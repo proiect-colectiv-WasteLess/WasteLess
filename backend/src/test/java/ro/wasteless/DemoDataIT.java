@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 import ro.wasteless.support.PostgisIntegrationTest;
 
 class DemoDataIT extends PostgisIntegrationTest {
@@ -23,23 +25,24 @@ class DemoDataIT extends PostgisIntegrationTest {
 
   @Test
   void devSeedsAreRepeatableAndFinanciallyConsistent() {
-    String schema = "demo_" + java.util.UUID.randomUUID().toString().replace("-", "");
-    var flyway =
-        Flyway.configure()
-            .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
-            .schemas(schema)
-            .locations("classpath:db/migration", "classpath:db/dev")
-            .placeholders(java.util.Map.of("demoSeedEnabled", "true"))
-            .load();
-    try {
+    try (var container =
+        new PostgreSQLContainer(
+            DockerImageName.parse("postgis/postgis:16-3.4")
+                .asCompatibleSubstituteFor("postgres"))) {
+      container.start();
+      var flyway =
+          Flyway.configure()
+              .dataSource(container.getJdbcUrl(), container.getUsername(), container.getPassword())
+              .locations("classpath:db/migration", "classpath:db/dev")
+              .placeholders(java.util.Map.of("demoSeedEnabled", "true"))
+              .load();
       flyway.migrate();
       flyway.migrate();
       var data =
           new org.springframework.jdbc.datasource.SingleConnectionDataSource(
-              DB.getJdbcUrl(), DB.getUsername(), DB.getPassword(), true);
+              container.getJdbcUrl(), container.getUsername(), container.getPassword(), true);
       try {
         var db = new JdbcTemplate(data);
-        db.execute("set search_path to " + schema + ",public");
         assertThat(
                 db.queryForObject(
                     "select count(*) from orders where status='ACTIVE'", Integer.class))
@@ -70,13 +73,6 @@ class DemoDataIT extends PostgisIntegrationTest {
       } finally {
         data.destroy();
       }
-    } finally {
-      Flyway.configure()
-          .dataSource(DB.getJdbcUrl(), DB.getUsername(), DB.getPassword())
-          .schemas(schema)
-          .cleanDisabled(false)
-          .load()
-          .clean();
     }
   }
 }

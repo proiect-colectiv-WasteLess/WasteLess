@@ -1,0 +1,58 @@
+name: Backend performance
+on:
+  schedule:
+    - cron: '35 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Package backend
+        working-directory: backend
+        run: bash mvnw -B -ntp -DskipTests package
+      - name: Seed and exercise isolated workload
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name perf-db -p 127.0.0.1:55432:5432 \
+            -e POSTGRES_DB=wasteless_perf -e POSTGRES_USER=wasteless \
+            -e POSTGRES_PASSWORD=performance-runner-only postgis/postgis:16-3.4
+          trap 'if [ -n "${backend_pid:-}" ]; then kill "$backend_pid" 2>/dev/null || true; fi; docker rm -f perf-db >/dev/null' EXIT
+          for attempt in $(seq 1 60); do
+            docker exec perf-db pg_isready -U wasteless -d wasteless_perf && break
+            sleep 1
+          done
+          DB_URL=jdbc:postgresql://127.0.0.1:55432/wasteless_perf DB_USER=wasteless \
+            DB_PASSWORD=performance-runner-only JWT_SECRET=performance-runner-isolated-only-secret \
+            SERVER_ADDRESS=127.0.0.1 SERVER_PORT=18080 java -jar backend/target/backend-0.0.1-SNAPSHOT.jar \
+            >backend/target/performance-server.log 2>&1 &
+          backend_pid=$!
+          ready=false
+          for attempt in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:18080/actuator/health/readiness >/dev/null; then ready=true; break; fi
+            sleep 1
+          done
+          test "$ready" = true
+          docker exec -i perf-db psql -U wasteless -d wasteless_perf < backend/scripts/performance_seed.sql
+          docker exec -i perf-db psql -U wasteless -d wasteless_perf < backend/scripts/explain_performance.sql > backend/target/explain-performance.txt
+          docker run --rm --network host --user "$(id -u):$(id -g)" \
+            -e ALLOW_SYNTHETIC_LOAD=yes -e BASE_URL=http://127.0.0.1:18080 \
+            -v "$PWD/backend/scripts:/scripts:ro" -v "$PWD/backend/target:/reports" \
+            -w /reports grafana/k6:1.7.0 run /scripts/load.js
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: performance-report
+          retention-days: 14
+          path: |
+            backend/target/performance-result.json
+            backend/target/explain-performance.txt

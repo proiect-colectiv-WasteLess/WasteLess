@@ -18,6 +18,8 @@ for path in files:
     versions.append(int(match[1]))
 if len(versions) != len(set(versions)):
     raise SystemExit('Duplicate Flyway version')
+if sorted(versions) != list(range(1, max(versions) + 1)):
+    raise SystemExit('Flyway versions must be consecutive')
 base = sys.argv[1] if len(sys.argv) > 1 else ''
 if base and set(base) != {'0'}:
     changes = subprocess.check_output(['git', 'diff', '--name-status', '--no-renames', base, 'HEAD', '--', 'backend/src/main/resources/db/migration'], cwd=root, text=True)
