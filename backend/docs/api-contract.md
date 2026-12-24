@@ -64,7 +64,7 @@ POST /orders body: {offerId,quantity,paymentMethod}; require Idempotency-Key. Sa
 
 RFC 9457 application/problem+json, status/title/detail plus code/message/traceId/fieldErrors. Each field error is {field,message}; never echo rejected secrets. X-Request-Id is accepted only as 1–64 letters/digits/underscore/hyphen; otherwise generated and returned.
 
-400 VALIDATION_FAILED/MISSING_LOCATION; catalog field validation uses 422 VALIDATION_FAILED; unsupported image content uses 415 VALIDATION_FAILED; 401 UNAUTHORIZED; 403 FORBIDDEN; 404 NOT_FOUND; 409 CONFLICT/OFFER_SOLD_OUT/OFFER_NOT_AVAILABLE/ORDER_NOT_CANCELABLE/INVALID_PICKUP_CODE/IDEMPOTENCY_MISMATCH; 429 RATE_LIMITED; 502 REFUND_FAILED. Failures must not expose SQL, tokens or personal coordinates.
+400 VALIDATION_FAILED/MISSING_LOCATION; catalog field validation uses 422 VALIDATION_FAILED; unsupported image content uses 415 VALIDATION_FAILED; 401 UNAUTHORIZED; 403 FORBIDDEN; 404 NOT_FOUND; 409 CONFLICT/OFFER_SOLD_OUT/OFFER_NOT_AVAILABLE/ORDER_NOT_CANCELABLE/INVALID_PICKUP_CODE/IDEMPOTENCY_MISMATCH; 429 RATE_LIMITED; 502 REFUND_FAILED. MVC errors use the same ProblemDetail shape and keep HTTP headers such as Allow for a 405. Unexpected server errors use INTERNAL_ERROR with a generic client message. Failures must not expose SQL, tokens or personal coordinates.
 
 
 ## Compatibility and release
