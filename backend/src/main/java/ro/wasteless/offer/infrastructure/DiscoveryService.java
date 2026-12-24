@@ -23,6 +23,14 @@ public class DiscoveryService {
   private static final String VISIBLE =
       "o.status='ACTIVE' and o.deleted_at is null and o.quantity_available>0 and o.pickup_end_at>:now and b.deleted_at is null and b.status='ACTIVE' and c.is_active and c.slug in ('bakery','meals','groceries','desserts','fruit-and-veg','fruitAndVeg','drinks')";
   private static final String POINT = "ST_SetSRID(ST_MakePoint(:lng,:lat),4326)::geography";
+  private static final String NEARBY_LOCATIONS =
+      "with nearby_locations as materialized (select id,business_id,ST_Distance(location,"
+          + POINT
+          + ") as distance_m from business_locations where ST_DWithin(location,"
+          + POINT
+          + ",:radius)) ";
+  private static final String NEARBY_FROM =
+      FROM.replace("business_locations l", "nearby_locations l");
   private final NamedParameterJdbcTemplate jdbc;
   private final UserLocationAccess locations;
   private final Clock clock;
@@ -48,7 +56,7 @@ public class DiscoveryService {
             .addValue("lng", coordinates[1])
             .addValue("now", Timestamp.from(clock.instant()))
             .addValue("radius", r.radiusKm() * 1000);
-    var where = new StringBuilder(VISIBLE + " and ST_DWithin(l.location," + POINT + ",:radius)");
+    var where = new StringBuilder(VISIBLE);
     if (r.query() != null && !r.query().isBlank()) {
       where.append(
           " and (o.title ilike :query or o.description ilike :query or b.name ilike :query)");
@@ -92,14 +100,15 @@ public class DiscoveryService {
           case "ENDING_SOON" -> "o.pickup_end_at asc";
           default -> throw new CatalogValidationException("sort", "Unknown sort order");
         };
-    long count = jdbc.queryForObject("select count(*)" + FROM + "where " + where, p, Long.class);
+    long count =
+        jdbc.queryForObject(
+            NEARBY_LOCATIONS + "select count(*)" + NEARBY_FROM + "where " + where, p, Long.class);
     p.addValue("limit", r.size()).addValue("offset", (long) r.page() * r.size());
     var rows =
         jdbc.query(
-            "select o.*,b.name as business_name,b.rating_avg,c.slug,ST_Distance(l.location,"
-                + POINT
-                + ") as distance_m"
-                + FROM
+            NEARBY_LOCATIONS
+                + "select o.*,b.name as business_name,b.rating_avg,c.slug,l.distance_m"
+                + NEARBY_FROM
                 + "where "
                 + where
                 + " order by "

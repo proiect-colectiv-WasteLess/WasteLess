@@ -28,3 +28,7 @@ Existing local Compose settings continue to work: PAYMENT_MODE=stub selects the 
 Flyway V6 changes pickup codes to four digits, including leading zeroes, and ensures active codes are unique within each business. Existing six-digit codes become their last four digits; consumers must refresh order details. Active suffix collisions abort migration and need resolution before rollout. V1–V5 remain unchanged.
 
 CLIENT: POST/GET `/api/v1/orders`, GET `/api/v1/orders/{reference}`, POST `/api/v1/orders/{reference}/cancel`, GET `/api/v1/users/me/impact`. BUSINESS: GET `/api/v1/businesses/me/orders`, POST `/api/v1/businesses/me/orders/{reference}/validate`, GET `/api/v1/businesses/me/dashboard`. Create/cancel require an `Idempotency-Key`. Order JSON `id` is the WL reference; offer IDs remain UUIDs. Full examples and behavior are in [orders](docs/orders.md).
+
+## Platform handover
+
+[Operations and backups](docs/operations.md), [release checklist](docs/release.md), [security review](docs/security-review.md), [frontend integration](docs/frontend-integration.md), and [performance smoke](docs/performance.md).

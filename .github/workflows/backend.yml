@@ -1,10 +1,11 @@
 name: Backend
 on:
   pull_request:
-    paths: ['backend/**', '.github/workflows/backend.yml', 'docker-compose.yml']
+    paths: ['backend/**', '.github/workflows/backend.yml', 'docker-compose.yml', 'docker-compose.*.yml', 'deploy/**']
   push:
-    branches: [main, rari-platform-foundation, persadenis-remaining-tickets]
-    paths: ['backend/**', '.github/workflows/backend.yml', 'docker-compose.yml']
+    branches: [main]
+    paths: ['backend/**', '.github/workflows/backend.yml', 'docker-compose.yml', 'docker-compose.*.yml', 'deploy/**']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -12,10 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -28,6 +29,23 @@ jobs:
       - name: Verify including real PostGIS integration tests
         working-directory: backend
         run: bash mvnw -B -ntp verify
+      - name: Prepare tracked sources only
+        run: |
+          mkdir -p "$RUNNER_TEMP/wasteless-source"
+          git archive HEAD | tar -xf - -C "$RUNNER_TEMP/wasteless-source"
+      - name: Scan tracked source for secrets
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        with:
+          scan-type: fs
+          scan-ref: ${{ runner.temp }}/wasteless-source
+          scanners: secret
+          exit-code: '1'
+          format: table
+          output: ${{ runner.temp }}/trivy-secrets.txt
+      - name: Validate operational alerts
+        run: |
+          docker run --rm --entrypoint promtool -v "$PWD/deploy/monitoring:/rules:ro" prom/prometheus:v3.5.0 check rules /rules/alerts.yml
+          docker run --rm --entrypoint promtool -v "$PWD/deploy/monitoring:/rules:ro" prom/prometheus:v3.5.0 test rules /rules/alerts.test.yml
       - name: Build image
         run: docker build -t wasteless-backend:${{ github.sha }} backend
       - name: Scan runtime image for critical vulnerabilities
@@ -39,10 +57,11 @@ jobs:
           exit-code: '1'
           format: table
           output: trivy-image.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: backend-reports
+          retention-days: 14
           path: |
             backend/target/surefire-reports
             backend/target/failsafe-reports
@@ -56,8 +75,8 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@v5
+      - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}

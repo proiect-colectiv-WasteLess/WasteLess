@@ -32,12 +32,18 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics
   endpoint:
     health:
       show-details: never
       probes:
         enabled: true
+        add-additional-paths: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+        predictions.latency: true
 springdoc:
   api-docs:
     enabled: false

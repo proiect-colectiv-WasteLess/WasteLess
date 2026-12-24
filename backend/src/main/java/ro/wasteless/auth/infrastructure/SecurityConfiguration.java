@@ -77,6 +77,7 @@ public class SecurityConfiguration {
   }
 
   @Bean
+  @org.springframework.core.annotation.Order(2)
   SecurityFilterChain security(
       HttpSecurity http,
       Environment env,
@@ -101,7 +102,10 @@ public class SecurityConfiguration {
                   "/api/v1/auth/email-verification/request",
                   "/api/v1/auth/email-verification/confirm")
               .permitAll();
-          a.requestMatchers("/actuator/health", "/actuator/health/**").permitAll();
+          a.requestMatchers(
+                  "/actuator/health", "/actuator/health/**", "/actuator/info", "/livez", "/readyz")
+              .permitAll();
+          a.requestMatchers("/actuator/**").hasRole("ADMIN");
           a.requestMatchers(
                   HttpMethod.GET,
                   "/api/v1/categories",

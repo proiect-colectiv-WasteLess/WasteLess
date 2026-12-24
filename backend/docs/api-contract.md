@@ -21,7 +21,7 @@ Existing Flutter display fields are preserved: Deal.pickupStart/pickupEnd are HH
 | GET | /users/me/impact | C; saved money/meals/impact |
 | GET | /admin/users | A; admin-only PageResponse |
 | GET | /categories | B; public array |
-| GET | /offers/nearby | B; public PageResponse of Deal, lat/lng/radiusKm/category/query/page/size |
+| GET | /offers/nearby | B; public PageResponse of Deal, latitude/longitude/radiusKm/category/query/page/size |
 | GET | /offers/{id}, /businesses/{id} | B; public detail |
 | GET/PATCH | /businesses/me | B; owned business |
 | GET/POST | /businesses/me/locations | B; owned locations |
@@ -65,3 +65,11 @@ POST /orders body: {offerId,quantity,paymentMethod}; require Idempotency-Key. Sa
 RFC 9457 application/problem+json, status/title/detail plus code/message/traceId/fieldErrors. Each field error is {field,message}; never echo rejected secrets. X-Request-Id is accepted only as 1–64 letters/digits/underscore/hyphen; otherwise generated and returned.
 
 400 VALIDATION_FAILED/MISSING_LOCATION; catalog field validation uses 422 VALIDATION_FAILED; unsupported image content uses 415 VALIDATION_FAILED; 401 UNAUTHORIZED; 403 FORBIDDEN; 404 NOT_FOUND; 409 CONFLICT/OFFER_SOLD_OUT/OFFER_NOT_AVAILABLE/ORDER_NOT_CANCELABLE/INVALID_PICKUP_CODE/IDEMPOTENCY_MISMATCH; 429 RATE_LIMITED; 502 REFUND_FAILED. Failures must not expose SQL, tokens or personal coordinates.
+
+
+## Compatibility and release
+
+Breaking changes require a new /api/v2 route; additive v1 fields retain their existing semantics.
+The executable smoke collection is [wasteless.postman_collection.json](wasteless.postman_collection.json), with [local](wasteless-local.postman_environment.json) and [CI](wasteless-ci.postman_environment.json) environments. Set the disposable dev account password at runtime.
+See [frontend integration](frontend-integration.md) for screen-by-screen mapping and known gaps.
+Team signoff and an actual Flutter run remain separate from contract automation.

@@ -1,0 +1,39 @@
+services:
+  backend:
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,metrics,prometheus
+    secrets:
+      - source: monitor_password
+        target: app.monitoring.password
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    secrets: [monitor_password]
+    ports: ["127.0.0.1:9090:9090"]
+    mem_limit: 512m
+  grafana:
+    image: grafana/grafana:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_password
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    secrets: [grafana_password]
+    volumes:
+      - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/monitoring/grafana/dashboard.json:/var/lib/grafana/dashboards/wasteless.json:ro
+      - grafana_data:/var/lib/grafana
+    ports: ["127.0.0.1:3001:3000"]
+    depends_on: [prometheus]
+    mem_limit: 512m
+volumes:
+  prometheus_data:
+  grafana_data:
+secrets:
+  monitor_password:
+    file: ${MONITOR_PASSWORD_FILE:?Set a local monitoring password file}
+  grafana_password:
+    file: ${GRAFANA_PASSWORD_FILE:?Set a local Grafana password file}

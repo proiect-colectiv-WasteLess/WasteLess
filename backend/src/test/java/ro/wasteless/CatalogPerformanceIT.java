@@ -2,12 +2,14 @@ package ro.wasteless;
 
 import static org.assertj.core.api.Assertions.*;
 
+import jakarta.persistence.EntityManagerFactory;
 import java.sql.Timestamp;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
+import ro.wasteless.offer.api.BusinessOfferService;
 import ro.wasteless.offer.api.DiscoveryRequest;
 import ro.wasteless.offer.infrastructure.DiscoveryService;
 import ro.wasteless.support.*;
@@ -16,6 +18,8 @@ import ro.wasteless.support.*;
 class CatalogPerformanceIT extends PostgisIntegrationTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired DiscoveryService discovery;
+  @Autowired BusinessOfferService businessOffers;
+  @Autowired EntityManagerFactory entityManagerFactory;
 
   @Test
   void discoveryP95StaysBelow300msForTenThousandOffers() {
@@ -77,5 +81,29 @@ class CatalogPerformanceIT extends PostgisIntegrationTest {
         timings.get(9),
         p95);
     assertThat(p95).as("B10 discovery p95 with 10k offers").isLessThan(300.0);
+  }
+
+  @Test
+  void businessOfferListQueryCountDoesNotGrowWithPageSize() throws Exception {
+    var fixtures = new Fixtures(jdbc);
+    var catalog = fixtures.catalog();
+    var category = fixtures.category();
+    for (int i = 0; i < 30; i++) {
+      fixtures.offer(catalog.business(), catalog.location(), category);
+    }
+    var stats = entityManagerFactory.unwrap(org.hibernate.SessionFactory.class).getStatistics();
+    boolean previous = stats.isStatisticsEnabled();
+    stats.setStatisticsEnabled(true);
+    try (var ignored = TestFoundation.asUser(catalog.owner(), "BUSINESS")) {
+      long before = stats.getPrepareStatementCount();
+      assertThat(businessOffers.list("ALL", 0, 5).content()).hasSize(5);
+      long small = stats.getPrepareStatementCount() - before;
+      before = stats.getPrepareStatementCount();
+      assertThat(businessOffers.list("ALL", 0, 20).content()).hasSize(20);
+      long large = stats.getPrepareStatementCount() - before;
+      assertThat(large).as("constant page-query count").isLessThanOrEqualTo(small + 1);
+    } finally {
+      stats.setStatisticsEnabled(previous);
+    }
   }
 }
