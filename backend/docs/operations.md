@@ -69,10 +69,22 @@ drift, parity against the heuristic and matched live quality when the private
 forecast export is configured. An alert threshold breach fails the workflow and
 the report remains available by model version in its artifacts.
 
-Provision an Alertmanager receiver for the team's authorized on-call rotation
-before relying on notifications. Add node_exporter from the target host to the
-Prometheus scrape configuration for disk metrics. Local rule tests establish
-logic; paging and host disk coverage remain deployment checks.
+Set `PROMETHEUS_ALERTMANAGER_TARGETS` to a Prometheus file discovery YAML file
+listing the team's Alertmanager addresses, and `PROMETHEUS_NODE_EXPORTER_TARGETS`
+to a separate file listing the host exporters used by the disk alert. Use
+addresses reachable from the Prometheus container. The local overlay defaults
+to empty target lists.
+
+```yaml
+- targets:
+    - "alertmanager.monitoring.internal:9093"
+```
+
+In the deployed Alertmanager, route the WasteLess alerts to the team's approved
+on-call receiver. Check the discovered Alertmanager and exporter targets in
+Prometheus. Trigger a test alert in staging, then record receipt and resolution
+with the on-call owner. Keep receiver credentials in Alertmanager's secret
+store. Rule simulations in CI verify when alerts fire.
 
 ## Backups and restore
 

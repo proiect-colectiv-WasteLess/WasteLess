@@ -12,6 +12,8 @@ services:
     volumes:
       - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./deploy/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ${PROMETHEUS_ALERTMANAGER_TARGETS:-./deploy/monitoring/empty-targets.yml}:/etc/prometheus/alertmanagers.yml:ro
+      - ${PROMETHEUS_NODE_EXPORTER_TARGETS:-./deploy/monitoring/empty-targets.yml}:/etc/prometheus/node-exporters.yml:ro
       - prometheus_data:/prometheus
     secrets: [monitor_password]
     ports: ["127.0.0.1:9090:9090"]

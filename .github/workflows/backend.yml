@@ -44,6 +44,7 @@ jobs:
           output: ${{ runner.temp }}/trivy-secrets.txt
       - name: Validate operational alerts
         run: |
+          docker run --rm --entrypoint promtool -v "$PWD/deploy/monitoring:/rules:ro" prom/prometheus:v3.5.0 check config --syntax-only /rules/prometheus.yml
           docker run --rm --entrypoint promtool -v "$PWD/deploy/monitoring:/rules:ro" prom/prometheus:v3.5.0 check rules /rules/alerts.yml
           docker run --rm --entrypoint promtool -v "$PWD/deploy/monitoring:/rules:ro" prom/prometheus:v3.5.0 test rules /rules/alerts.test.yml
       - name: Build image

@@ -3,6 +3,7 @@ package ro.wasteless.common.api;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 
@@ -52,5 +53,36 @@ public class GlobalExceptionHandler {
   ProblemDetail conflict(Exception e) {
     return ProblemResponses.of(
         HttpStatus.CONFLICT, ErrorCode.CONFLICT, "Resource conflicts with existing data");
+  }
+
+  @ExceptionHandler(Exception.class)
+  ResponseEntity<ProblemDetail> other(Exception e) {
+    if (e instanceof ErrorResponse error) {
+      var status = HttpStatus.resolve(error.getStatusCode().value());
+      if (status != null) {
+        var code =
+            switch (status) {
+              case UNAUTHORIZED -> ErrorCode.UNAUTHORIZED;
+              case FORBIDDEN -> ErrorCode.FORBIDDEN;
+              case NOT_FOUND -> ErrorCode.NOT_FOUND;
+              case CONFLICT -> ErrorCode.CONFLICT;
+              case TOO_MANY_REQUESTS -> ErrorCode.RATE_LIMITED;
+              default ->
+                  status.is5xxServerError()
+                      ? ErrorCode.INTERNAL_ERROR
+                      : ErrorCode.VALIDATION_FAILED;
+            };
+        return ResponseEntity.status(status)
+            .headers(error.getHeaders())
+            .body(ProblemResponses.of(status, code, status.getReasonPhrase()));
+      }
+    }
+    org.slf4j.LoggerFactory.getLogger(getClass()).error("Unhandled request error {}", e.getClass());
+    return ResponseEntity.internalServerError()
+        .body(
+            ProblemResponses.of(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                ErrorCode.INTERNAL_ERROR,
+                "Internal server error"));
   }
 }
