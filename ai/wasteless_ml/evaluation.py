@@ -9,6 +9,7 @@ GATES = {
     "maxSliceMAE": 4.0,
     "minSliceRows": 30,
 }
+MIN_PRODUCTION_TEST_ROWS = 100
 
 
 def metrics(rows, predictions):
@@ -67,8 +68,7 @@ def evaluate(rows, features, forecasts, promoted_version=None):
             slices[dimension][str(value)] = metrics(
                 rows.loc[mask], tuple(part[mask] for part in forecasts["candidate"])
             )
-    candidate, baseline = comparison["candidate"], comparison["baseline"]
-    auc = candidate["AUC"]
+    candidate = comparison["candidate"]
     regressions = []
     for name, comparator in comparison.items():
         if name == "candidate":
@@ -81,13 +81,29 @@ def evaluate(rows, features, forecasts, promoted_version=None):
                 )
                 if worse:
                     regressions.append(f"{key} worse than {name}")
-    checks = {
+    return {
+        "comparison": comparison,
+        "slices": slices,
+        "gates": GATES,
+        "regressions": regressions,
+        "promotedVersion": promoted_version,
+        "syntheticShare": float(rows.source.eq("synthetic").mean()),
+    }
+
+
+def promotion_checks(report):
+    comparison = report["comparison"]
+    candidate, baseline = comparison["candidate"], comparison["baseline"]
+    promoted = comparison.get("promoted")
+    auc = candidate["AUC"]
+    validation = report["validationBaseline"]
+    return {
         "mae": candidate["MAE"] <= GATES["maxMAE"],
         "auc": auc is not None and auc >= GATES["minAUC"],
         "calibration": candidate["ECE"] <= GATES["maxECE"],
         "slices": all(
             item["MAE"] <= GATES["maxSliceMAE"]
-            for group in slices.values()
+            for group in report["slices"].values()
             for item in group.values()
             if item["rows"] >= GATES["minSliceRows"]
         ),
@@ -95,21 +111,15 @@ def evaluate(rows, features, forecasts, promoted_version=None):
         and auc is not None
         and baseline["AUC"] is not None
         and auc > baseline["AUC"],
-        "promoted": not any(
-            message.endswith("than promoted")
-            for message in regressions
-            if message.startswith(("MAE ", "AUC "))
+        "promoted": promoted is None
+        or (
+            candidate["MAE"] <= promoted["MAE"]
+            and (auc is None or promoted["AUC"] is None or auc >= promoted["AUC"])
         ),
-    }
-    return {
-        "comparison": comparison,
-        "slices": slices,
-        "gates": GATES,
-        "checks": checks,
-        "passed": all(checks.values()),
-        "regressions": regressions,
-        "promotedVersion": promoted_version,
-        "syntheticShare": float(rows.source.eq("synthetic").mean()),
+        "heuristic": all(
+            validation["baseline"]["MAE"] < validation["naive"][name]["MAE"]
+            for name in ("zero", "stock")
+        ),
     }
 
 

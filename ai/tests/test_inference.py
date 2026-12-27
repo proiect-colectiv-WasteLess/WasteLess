@@ -2,6 +2,7 @@ import hashlib
 import json
 import time
 from pathlib import Path
+from shutil import copytree
 
 import numpy as np
 import pandas as pd
@@ -20,6 +21,7 @@ from wasteless_ml.drift import (
 )
 from wasteless_ml.features import FEATURES, feature_frame
 from wasteless_ml.registry import Registry, load, promote, rollback
+from wasteless_ml.report import main as reproduce_report
 from wasteless_ml.serve import create_app, forecasts
 from wasteless_ml.train import read_snapshot, score, train
 
@@ -36,11 +38,16 @@ def trained(tmp_path_factory):
 
 
 @pytest.fixture
-def promoted(trained, tmp_path, monkeypatch):
+def registry(tmp_path, monkeypatch):
     monkeypatch.delenv("ARTIFACT_URI", raising=False)
     monkeypatch.delenv("MODEL_VERSION", raising=False)
     monkeypatch.setenv("MODEL_DIR", str(tmp_path / "registry"))
-    promote(Registry(), trained[1])
+    return Registry()
+
+
+@pytest.fixture
+def promoted(trained, registry):
+    promote(registry, trained[1])
     return load()
 
 
@@ -228,6 +235,49 @@ def test_rollback_and_duplicate_version(promoted, trained):
     registry.set_pointer("0.2.0", "0.1.0")
     rollback(registry)
     assert load()[1]["version"] == "0.1.0"
+
+
+def test_production_promotion_rejects_synthetic_test_rows(registry, trained):
+    with pytest.raises(ValueError, match="zero synthetic offers"):
+        promote(registry, trained[1], production=True)
+    assert registry.pointer()["current"] is None
+
+
+def test_promotion_rechecks_slice_metrics(registry, trained, tmp_path):
+    candidate = tmp_path / "candidate"
+    copytree(trained[1], candidate)
+    evaluation = candidate / "evaluation.json"
+    report = json.loads(evaluation.read_bytes())
+    supported_slice = next(
+        group for group in report["slices"]["category"].values() if group["rows"] >= 30
+    )
+    supported_slice["MAE"] = 5.0
+    evaluation.write_text(json.dumps(report), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="current promotion policy"):
+        promote(registry, candidate)
+    assert registry.pointer()["current"] is None
+
+
+def test_report_reproduces_comparison_after_promotion(
+    promoted, registry, trained, tmp_path, monkeypatch, capsys
+):
+    snapshot, _ = trained
+    candidate = tmp_path / "candidate"
+    monkeypatch.setenv("MODEL_VERSION", "0.0.1")
+    train(snapshot, candidate, "0.2.0", True)
+    stored = json.loads((candidate / "evaluation.json").read_bytes())
+    assert stored["promotedVersion"] == "0.1.0"
+    assert set(stored["comparison"]) == {"candidate", "baseline", "promoted"}
+    promote(registry, candidate)
+    assert registry.pointer()["current"] == "0.2.0"
+
+    monkeypatch.setattr("sys.argv", ["report", str(candidate), str(snapshot)])
+    capsys.readouterr()
+    reproduce_report()
+    assert capsys.readouterr().out == (candidate / "evaluation.md").read_text(
+        encoding="utf-8"
+    )
 
 
 def test_quality_report_excludes_synthetic_and_invalid_labels(promoted, trained):
