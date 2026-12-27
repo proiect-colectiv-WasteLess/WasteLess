@@ -52,8 +52,10 @@ class Risk(StrEnum):
 
 class Forecast(BaseModel):
     offerId: str
-    expectedLeftoverUnits: float
-    unsoldProbability: float
+    expectedLeftoverUnits: float = Field(
+        ge=0, description="Clipped to the corresponding offer's quantityAvailable."
+    )
+    unsoldProbability: float = Field(ge=0, le=1)
     riskLevel: Risk
     modelVersion: str
     generatedAt: datetime

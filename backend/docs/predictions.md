@@ -1,6 +1,6 @@
 # Business offer predictions — WAS-87, WAS-88, WAS-89
 
-This implements B15–B17 against the AI owner's M1/M5/M9 contract at commit `d181e6e8e5bd415fb5dec49c0d095ef249623d79` on `adela/was-74-86-ml`. The backend accepts that wire format; this does not assert Platform approval, model promotion or production readiness of a synthetic model. The AI service source is included in the repository under ai/. Predictions forecast unsold units only and never recommend prices or discounts.
+The backend implements B15–B17 using the [v1 scoring contract](../../ai/docs/model-contract.md) and the versioned M5 fallback. Model promotion and production activation follow the [AI runbook](../../ai/docs/runbook.md). Predictions forecast unsold units only.
 
 ## Resources and access
 
