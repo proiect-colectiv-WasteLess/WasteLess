@@ -6,4 +6,4 @@ The transform selects an explicit allowlist and checks that the label columns do
 
 The per-version experiment.json contains split-count importances for both models using the encoded feature names. Importances describe how the fitted trees split and do not measure causality.
 
-The P26 view must expose immutable publication-time price, category, initial stock and pickup schedule. Validate those semantics when the migration is available. Outcomes reconstructed from mutable current fields would violate this audit.
+The [V9 publication-outcomes view](../../backend/src/main/resources/db/migration/V9__ml_publication_snapshots.sql) joins immutable publication-time inputs to the pickup-end label and excludes offers with subsequent changes to the pickup window or total stock. `MlAnalyticsIT` verifies that publication-time price and available stock stay frozen after updates.
