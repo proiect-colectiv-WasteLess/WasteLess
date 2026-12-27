@@ -17,16 +17,29 @@ uv run --locked python -m wasteless_ml.report var/candidates/0.2.0 var/datasets/
 
 Skip --compare-promoted for the first candidate. The dataset command reads only `ml.v_offer_publication_outcomes` in a read-only transaction. This view joins frozen publication inputs with the pickup-end labels from `ml.v_offer_outcomes`. Publication snapshots start when migration V9 runs. Existing offers contribute once a first publication is captured, and changes to either pickup time or total stock exclude the offer from this dataset. Provision the connection as described in the [database guide](../../backend/docs/database.md). The dataset builds a hash-named Parquet and JSON dataset card. Store both files under the same hash in private artifact storage for reproduction. S3 or MinIO can receive these snapshots with --upload-uri s3://bucket/prefix.
 
-The synthetic generator covers seeded variation in discount, category, stock, pickup duration, weekday/hour and business size. Labels follow stock at end of pickup, and source is preserved. Use synthetic results as a cold-start smoke check. Review real test results before first production promotion.
+The synthetic generator covers seeded variation in discount, category, stock, pickup duration, weekday/hour and business size. Labels follow stock at end of pickup, and source is preserved. Use synthetic results for development and cold-start smoke checks.
 
 ## Review and promote
 
-- Use candidate evaluation.md for MAE/RMSE, AUC/PR-AUC, Brier, calibration and category, hour, size and price slices. Defaults require MAE ≤ 2, AUC ≥ 0.70 and ECE ≤ 0.05. Slices of at least 30 offers require MAE ≤ 4. Both headline metrics must beat the heuristic, and neither can regress versus the currently promoted model. The heuristic must beat zero and stock on validation MAE. Confirm the thresholds with Backend and Platform before production use.
-- The report command regenerates metrics from the same snapshot and candidate. Evaluation against a champion pins the original champion version. The bundle includes the encoder, two models, probability calibrator, versioned fallback, metadata, report and model card.
+WAS-80 adopts the following promotion policy for WasteLess. Evaluate the candidate, M5 heuristic and currently promoted model on the same chronological test split.
+
+| Check | Requirement |
+| --- | --- |
+| Leftover units | MAE ≤ 2 units |
+| Unsold classification | ROC AUC ≥ 0.70, with both classes present |
+| Calibration | Expected calibration error (ECE) ≤ 0.05 |
+| Slices | MAE ≤ 4 units for each category, pickup hour, business size and price band with at least 30 test offers |
+| M5 heuristic | Candidate MAE must be lower and candidate ROC AUC higher than M5 on test. On validation, M5 MAE must beat both predicting zero and predicting all available stock. |
+| Currently promoted model | Candidate MAE may not increase and ROC AUC may not decrease. Ties are allowed. |
+| Production test coverage | At least 100 completed real offers and zero synthetic offers in the test split |
+
+Use the version's `evaluation.md` to review per-slice results, the calibration curve and all metric regressions, including RMSE, PR-AUC and Brier. The report command regenerates the evaluation from the same snapshot and candidate artifact. It uses the original comparison model even if the registry's current version has changed.
+
+- Use `promote --production` for the registry serving production and keep synthetic development promotions in a separate registry. The registry recalculates the promotion checks from the report metrics and checks the comparison version before it updates the active model.
 - Set MODEL_DIR for the local registry or ARTIFACT_URI=s3://bucket/prefix for S3/MinIO. S3_ENDPOINT_URL can point to MinIO. Supply credentials through the runtime's standard AWS identity chain. Only load joblib bundles from the trusted model registry.
 
 ```sh
-uv run --locked python -m wasteless_ml.registry promote var/candidates/0.2.0
+uv run --locked python -m wasteless_ml.registry promote var/candidates/0.2.0 --production
 uv run --locked python -m wasteless_ml.serve
 uv run --locked python -m wasteless_ml.registry rollback
 ```

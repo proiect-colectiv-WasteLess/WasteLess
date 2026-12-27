@@ -11,6 +11,7 @@ from botocore.exceptions import ClientError
 from filelock import FileLock
 
 from .dataset import sha256
+from .evaluation import GATES, MIN_PRODUCTION_TEST_ROWS, promotion_checks
 from .train import runtime, validate_version
 
 POINTER = "promoted.json"
@@ -153,17 +154,32 @@ def load(pinned_version=None):
     return bundle, metadata
 
 
-def promote(registry, candidate):
+def promote(registry, candidate, *, production=False):
     metadata = json.loads((candidate / "metadata.json").read_bytes())
     report = json.loads((candidate / "evaluation.json").read_bytes())
     model_version = validate_version(metadata["version"])
     pointer, etag = registry.pointer_state()
     current = pointer["current"]
-    if not report["passed"] or not all(report["checks"].values()):
-        raise ValueError("Candidate failed evaluation gates")
-    if report["promotedVersion"] != current:
+    if report["promotedVersion"] != current or (
+        ("promoted" in report["comparison"]) != (current is not None)
+    ):
         raise ValueError(
             "Evaluate the candidate against the currently promoted version"
+        )
+    checks = promotion_checks(report)
+    if report["gates"] != GATES or report["checks"] != checks:
+        raise ValueError(
+            "Candidate evaluation does not match the current promotion policy"
+        )
+    if not report["passed"] or not all(checks.values()):
+        raise ValueError("Candidate failed evaluation gates")
+    if production and (
+        report["syntheticShare"] != 0
+        or report["comparison"]["candidate"]["rows"] < MIN_PRODUCTION_TEST_ROWS
+    ):
+        raise ValueError(
+            f"Production promotion requires at least {MIN_PRODUCTION_TEST_ROWS} "
+            "completed real offers and zero synthetic offers in the test split"
         )
     if (
         report["version"] != model_version
@@ -193,11 +209,14 @@ if __name__ == "__main__":
     subparsers = parser.add_subparsers(dest="command", required=True)
     promotion = subparsers.add_parser("promote")
     promotion.add_argument("candidate", type=Path)
+    promotion.add_argument(
+        "--production", action="store_true", help="Require a real-only test split"
+    )
     subparsers.add_parser("rollback")
     args = parser.parse_args()
     registry = Registry()
     if args.command == "promote":
-        promote(registry, args.candidate)
+        promote(registry, args.candidate, production=args.production)
     else:
         rollback(registry)
     print(registry.pointer())

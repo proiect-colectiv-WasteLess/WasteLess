@@ -17,7 +17,7 @@ from . import baseline
 from .contract import RISK_THRESHOLDS, bound_predictions
 from .dataset import sha256
 from .drift import monitored_frame, profile
-from .evaluation import evaluate, markdown, metrics
+from .evaluation import evaluate, markdown, metrics, promotion_checks
 from .features import FEATURES, feature_frame, transformer
 
 LIBRARIES = ["lightgbm", "numpy", "pandas", "scikit-learn", "joblib"]
@@ -68,8 +68,12 @@ def report_for(bundle, snapshot, compare_promoted=False, champion_version=None):
     }
     promoted_version = None
     if compare_promoted:
-        from .registry import load
+        from .registry import Registry, load
 
+        if champion_version is None:
+            champion_version = Registry().pointer()["current"]
+            if champion_version is None:
+                raise FileNotFoundError("No promoted model to compare")
         champion, metadata = load(champion_version)
         promoted_version = metadata["version"]
         forecasts["promoted"] = score(champion, rows)
@@ -85,9 +89,7 @@ def report_for(bundle, snapshot, compare_promoted=False, champion_version=None):
         "stock": metrics(validation, (val_stock, (val_stock > 0).astype(float))),
     }
     report["validationBaseline"] = {"baseline": baseline_val, "naive": naive_val}
-    report["checks"]["heuristic"] = all(
-        baseline_val["MAE"] < naive["MAE"] for naive in naive_val.values()
-    )
+    report["checks"] = promotion_checks(report)
     report["passed"] = all(report["checks"].values())
     return dict(report, datasetHash=bundle["datasetHash"], version=bundle["version"])
 
