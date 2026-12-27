@@ -4,6 +4,17 @@
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "description": "Run against an isolated seeded dev backend. Set password to the documented dev account password. Cancel only orders created during the smoke."
   },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "pm.test('request succeeds', () => pm.expect(pm.response.code).to.be.within(200, 299));"
+        ]
+      }
+    }
+  ],
   "variable": [
     {
       "key": "baseUrl",
@@ -182,6 +193,21 @@
     },
     {
       "name": "Cancel order",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('order is canceled and refunded', () => {",
+              "  const order = pm.response.json();",
+              "  pm.expect(order.status).to.equal('CANCELED');",
+              "  pm.expect(order.refund.status).to.equal('SUCCEEDED');",
+              "});"
+            ]
+          }
+        }
+      ],
       "request": {
         "method": "POST",
         "header": [

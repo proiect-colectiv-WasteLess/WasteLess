@@ -165,6 +165,9 @@ every 15 minutes.
 
 ## Continuous integration
 
+Use the [release checklist and versioning policy](backend/docs/release.md)
+when preparing a WasteLess release.
+
 `.github/workflows/frontend.yml` runs on every push and pull request that
 touches `frontend/`: it verifies `dart format`, runs `flutter analyze` with
 warnings and infos treated as errors, executes the test suite with coverage,
